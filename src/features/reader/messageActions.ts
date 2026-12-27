@@ -22,10 +22,10 @@ export const READER_SWIPE_CHOICES: ReaderSwipe[] = ['delete', 'archive'];
 
 export function readerSwipeActions(
   readerSwipe: ReaderSwipe,
-  readAction: Extract<MessageActionId, ThreadActionId>,
   flagAction: Extract<MessageActionId, ThreadActionId>,
+  canArchive = true,
 ): Extract<MessageActionId, ThreadActionId>[] {
-  return ['reply', flagAction, readerSwipe];
+  return ['reply', flagAction, readerSwipe === 'archive' && !canArchive ? 'delete' : readerSwipe];
 }
 
 export function availableMessageActions(email: Pick<EmailSummary, 'isSeen' | 'isFlagged'>, isLast: boolean): MessageActionId[] {

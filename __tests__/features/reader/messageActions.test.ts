@@ -39,10 +39,14 @@ describe('availableMessageActions', () => {
 
 describe('reader swipe actions', () => {
   it('keeps delete at the edge by default', () => {
-    expect(readerSwipeActions('delete', 'markRead', 'flag')).toEqual(['reply', 'flag', 'delete']);
+    expect(readerSwipeActions('delete', 'flag')).toEqual(['reply', 'flag', 'delete']);
   });
 
-  it('puts archive at the edge when the setting asks for it', () => {
-    expect(readerSwipeActions('archive', 'markUnread', 'unflag')).toEqual(['reply', 'unflag', 'archive']);
+  it('puts archive at the edge when the setting asks for it and archiving is available', () => {
+    expect(readerSwipeActions('archive', 'unflag', true)).toEqual(['reply', 'unflag', 'archive']);
+  });
+
+  it('falls back to delete when archiving is unavailable', () => {
+    expect(readerSwipeActions('archive', 'flag', false)).toEqual(['reply', 'flag', 'delete']);
   });
 });

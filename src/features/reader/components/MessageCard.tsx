@@ -31,6 +31,7 @@ interface MessageCardProps {
   email: EmailSummary;
   expanded: boolean;
   isLast: boolean;
+  canArchive?: boolean;
   onToggle: (emailId: string) => void;
   onAction: (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => unknown;
   onLayout?: (emailId: string, y: number, height: number) => void;
@@ -50,7 +51,7 @@ export function AddressLine({ label, addresses }: { label: string; addresses: Ma
   );
 }
 
-function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
+function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const readerSwipe = useSettingsStore((state) => state.readerSwipe);
@@ -87,6 +88,11 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
     [removeCard, onAction, email],
   );
 
+  const rightActions = useMemo(
+    () => readerSwipeActions(readerSwipe, flagAction, canArchive),
+    [readerSwipe, flagAction, canArchive],
+  );
+
   const swipeItems = useMemo((): SwipeItems => {
     const item = (action: Extract<MessageActionId, ThreadActionId>): SwipeActionItem => {
       const { label, Icon } = MESSAGE_ACTION_PRESENTATION[action];
@@ -103,10 +109,10 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
     };
     return {
       left: [item(readAction)],
-      right: readerSwipeActions(readerSwipe, readAction, flagAction).map(item),
+      right: rightActions.map(item),
       fullRight: true,
     };
-  }, [t, readerSwipe, readAction, flagAction, onMenuAction, removing]);
+  }, [t, readAction, rightActions, onMenuAction, removing]);
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => onLayout?.(email.id, event.nativeEvent.layout.y, event.nativeEvent.layout.height),
@@ -114,7 +120,7 @@ function MessageCardImpl({ email, expanded, isLast, onToggle, onAction, onLayout
   );
 
   const toggle = () => onToggle(email.id);
-  const swipeAccessibilityActions = ([readAction, 'reply', flagAction, readerSwipe] as const).map((action) => ({
+  const swipeAccessibilityActions = ([readAction, ...rightActions] as const).map((action) => ({
     name: action,
     label: t(MESSAGE_ACTION_PRESENTATION[action].label),
   }));
