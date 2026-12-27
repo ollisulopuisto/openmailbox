@@ -4,7 +4,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
-import { SWIPE_COLORS } from '@/features/threads/components/SwipeActions';
+import { swipeActionColor } from '@/features/threads/feedback';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { lightTheme } from '@/theme';
@@ -290,10 +290,10 @@ describe('SwipeableThreadRow', () => {
       (node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.borderRadius === 25,
     );
     expect(circles.map((circle) => StyleSheet.flatten(circle.props.style).backgroundColor)).toEqual([
-      SWIPE_COLORS.markRead,
+      swipeActionColor('markRead', lightTheme),
       '#8e8e93',
-      SWIPE_COLORS.flag,
-      SWIPE_COLORS.archive,
+      swipeActionColor('flag', lightTheme),
+      swipeActionColor('archive', lightTheme),
     ]);
     expect(placeholderStyles().map((style) => style.width)).toEqual([70, 190]);
   });

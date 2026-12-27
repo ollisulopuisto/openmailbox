@@ -64,9 +64,22 @@ export interface ThemeTypography {
   heading: number;
 }
 
+export type FeedbackFamily = 'done' | 'sorted' | 'thrown' | 'refused' | 'time' | 'unmarked';
+
+export interface FeedbackColor {
+  color: string;
+  icon: string;
+  strip?: string;
+  finalStrip?: string;
+  finalText?: string;
+}
+
+export type FeedbackColors = Record<FeedbackFamily, FeedbackColor>;
+
 export interface Theme {
   dark: boolean;
   colors: ThemeColors;
+  feedback: FeedbackColors;
   fonts: ThemeFonts;
   spacing: ThemeSpacing;
   radius: ThemeRadius;
@@ -79,6 +92,7 @@ declare global {
     interface Theme {
       dark: boolean;
       colors: ThemeColors;
+      feedback: FeedbackColors;
       fonts: ThemeFonts;
       spacing: ThemeSpacing;
       radius: ThemeRadius;
@@ -172,5 +186,23 @@ export function avatarColor(seed: string): string {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-export const lightTheme: Theme = { dark: false, colors: lightColors, fonts, spacing, radius, typography };
-export const darkTheme: Theme = { dark: true, colors: darkColors, fonts, spacing, radius, typography };
+const lightFeedback: FeedbackColors = {
+  done: { color: '#167a40', icon: '#ffffff', strip: '#a6ccb6' },
+  sorted: { color: '#257d79', icon: '#ffffff', strip: '#accecc' },
+  thrown: { color: '#b82c1a', icon: '#ffffff', strip: '#e4afa8', finalStrip: '#791d11', finalText: '#ffffff' },
+  refused: { color: '#9c6200', icon: '#ffffff', strip: '#d9c39e' },
+  time: { color: '#5a3473', icon: '#ffffff' },
+  unmarked: { color: '#4a565e', icon: '#ffffff', strip: '#babfc2' },
+};
+
+const darkFeedback: FeedbackColors = {
+  done: { color: '#6fd39a', icon: '#000000', strip: '#2a503b' },
+  sorted: { color: '#68bab1', icon: '#000000', strip: '#284743' },
+  thrown: { color: '#ff776b', icon: '#000000', strip: '#612d29', finalStrip: '#a84f47', finalText: '#ffffff' },
+  refused: { color: '#f0b54a', icon: '#000000', strip: '#5b451c' },
+  time: { color: '#bf93f1', icon: '#000000' },
+  unmarked: { color: '#aab4b9', icon: '#000000', strip: '#414446' },
+};
+
+export const lightTheme: Theme = { dark: false, colors: lightColors, feedback: lightFeedback, fonts, spacing, radius, typography };
+export const darkTheme: Theme = { dark: true, colors: darkColors, feedback: darkFeedback, fonts, spacing, radius, typography };

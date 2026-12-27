@@ -19,20 +19,8 @@ import { Typography } from '@/ui/components';
 import { LIQUID_GLASS } from '@/ui/nativeChrome';
 import { haptic } from '@/utils/haptics';
 
-import type { ThreadActionId } from '../threadActions';
+import { swipeActionIconColor } from '../feedback';
 
-export const SWIPE_COLORS: Partial<Record<ThreadActionId, string>> = {
-  reply: '#0a84ff',
-  markRead: '#109be6',
-  markUnread: '#109be6',
-  flag: '#ff9500',
-  unflag: '#ff9500',
-  remind: '#5e5ce6',
-  removeReminder: '#5e5ce6',
-  move: '#5856d6',
-  archive: '#af52de',
-  delete: '#ff3b30',
-};
 const FULL_SWIPE = 0.55;
 export const SWIPE_ACTIVATION = 24;
 export const CONTENT_BACK_SWIPE_ACTIVATION = 10;
@@ -86,11 +74,12 @@ interface SwipeActionProps extends Omit<SwipeActionItem, 'onFullSwipe'> {
   width: number;
   contentInset: number;
   captionColor: string;
+  iconColor: string;
   translation: SharedValue<number>;
   armed: SharedValue<number>;
 }
 
-function SwipeAction({ label, Icon, color, onPress, side, index, count, width, contentInset, captionColor, translation, armed }: SwipeActionProps) {
+function SwipeAction({ label, Icon, color, onPress, side, index, count, width, contentInset, captionColor, iconColor, translation, armed }: SwipeActionProps) {
   const edge = index === count - 1;
   const fromEdge = count - 1 - index;
   const position = useAnimatedStyle(() => {
@@ -120,7 +109,7 @@ function SwipeAction({ label, Icon, color, onPress, side, index, count, width, c
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.action}>
         <Animated.View style={[styles.content, reveal]}>
           <Animated.View style={[styles.circle, { backgroundColor: color }, stretch]}>
-            <Icon size={22} color="#ffffff" />
+            <Icon size={22} color={iconColor} />
           </Animated.View>
           <Typography variant="caption" align="center" numberOfLines={1} style={[styles.caption, { color: captionColor }]}>
             {label}
@@ -143,7 +132,8 @@ interface SwipeActionButtonsProps {
 }
 
 function SwipeActionButtons({ side, items, width, contentInset, hidden, translation, armed, offset }: SwipeActionButtonsProps) {
-  const { colors } = useTheme();
+  const theme = useTheme();
+  const iconColor = swipeActionIconColor(theme);
   const centred = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
   return (
     <Animated.View aria-hidden={hidden} pointerEvents="box-none" style={[styles.band, centred]}>
@@ -159,7 +149,8 @@ function SwipeActionButtons({ side, items, width, contentInset, hidden, translat
           count={items.length}
           width={width}
           contentInset={contentInset}
-          captionColor={colors.textSecondary}
+          captionColor={theme.colors.textSecondary}
+          iconColor={iconColor}
           translation={translation}
           armed={armed}
         />

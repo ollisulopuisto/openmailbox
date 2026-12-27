@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
-import { Link } from 'expo-router';
+import { Link, useTheme } from 'expo-router';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
@@ -10,10 +10,11 @@ import type { ThreadSummary } from '@openmailbox/mail-core';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 
+import { swipeActionColor } from '../feedback';
 import { swipeAction, THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
 import { useRemoval } from '../useRemoval';
 
-import { SWIPE_COLORS, SwipeableItem, useSwipedCard, type Side, type SwipeActionItem, type SwipeItems } from './SwipeActions';
+import { SwipeableItem, useSwipedCard, type Side, type SwipeActionItem, type SwipeItems } from './SwipeActions';
 import { ThreadRow, type RowSurface } from './ThreadRow';
 
 export { BACK_SWIPE_EDGE } from './SwipeActions';
@@ -41,6 +42,7 @@ interface SwipeableThreadRowProps {
 
 function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, unified, children }: SwipeableThreadRowProps) {
   const { t } = useTranslation();
+  const theme = useTheme();
   const swipeable = useRef<SwipeableMethods>(null);
   const selecting = selected !== undefined;
   const { ref: removalRef, style: removalStyle, remove, restore, removing } = useRemoval(thread.key);
@@ -76,7 +78,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
       return {
         label: t(label),
         Icon,
-        color: SWIPE_COLORS[action] ?? '#8e8e93',
+        color: swipeActionColor(action, theme),
         onPress: close(() => onAction(action, thread)),
         onFullSwipe: side && REMOVING_ACTIONS.includes(action) ? removeRow(side, action) : undefined,
       };
@@ -93,7 +95,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
       ],
       fullRight: trailing !== null,
     };
-  }, [t, thread, canArchive, swipeLeft, swipeRight, onAction, onMore, remove, restore, removing]);
+  }, [t, theme, thread, canArchive, swipeLeft, swipeRight, onAction, onMore, remove, restore, removing]);
 
   const surface = useMemo((): RowSurface => {
     if (selecting) return { style: swipedCard.style };
