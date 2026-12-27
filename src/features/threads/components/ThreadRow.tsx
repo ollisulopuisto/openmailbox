@@ -136,9 +136,9 @@ const styles = StyleSheet.create({
   senderLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sender: { flexShrink: 1, fontSize: 16, lineHeight: 21 },
   count: { fontSize: 14, fontWeight: '400' },
-  date: { fontSize: 14, fontWeight: '400' },
+  date: { fontSize: 14 },
   subject: { flex: 1, fontSize: 15, lineHeight: 20 },
-  preview: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
+  preview: { fontSize: 14, lineHeight: 19 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pending: { fontSize: 12, lineHeight: 17, fontWeight: '500' },
 });
