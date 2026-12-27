@@ -1,6 +1,7 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { SearchBarCommands } from 'react-native-screens';
 import { Redirect, Stack, useRouter, useTheme } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -161,6 +162,11 @@ export default function MailboxesScreen() {
   const accountNames = useSettingsStore((state) => state.accountNames);
   const syncLabel = useSyncLabel(accounts.map((account) => account.id));
   const [query, setQuery] = useState('');
+  const searchBar = useRef<SearchBarCommands>(null);
+  const applyQuery = (text: string) => {
+    setQuery(text);
+    searchBar.current?.setText(text);
+  };
   const [searchActive, setSearchActive] = useState(false);
   const [menuMailbox, setMenuMailbox] = useState<Mailbox | null>(null);
 
@@ -194,7 +200,7 @@ export default function MailboxesScreen() {
 
   const list =
     searchActive || query.trim().length > 1 ? (
-      <SearchResults query={query} />
+      <SearchResults query={query} onQueryChange={applyQuery} />
     ) : (
       <ScrollView
         style={{ backgroundColor: colors.groupedBackground }}
@@ -249,6 +255,7 @@ export default function MailboxesScreen() {
           }}
         />
         <Stack.SearchBar
+          ref={searchBar}
           placeholder={t('search.placeholder')}
           hideWhenScrolling={false}
           onChangeText={(event) => setQuery(event.nativeEvent.text)}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { SearchBarCommands } from 'react-native-screens';
 import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { FlashList } from '@shopify/flash-list';
@@ -75,6 +76,11 @@ export default function MailboxScreen() {
   const accounts = useAccounts();
   const mailboxes = useMailboxes();
   const [query, setQuery] = useState('');
+  const searchBar = useRef<SearchBarCommands>(null);
+  const applyQuery = (text: string) => {
+    setQuery(text);
+    searchBar.current?.setText(text);
+  };
   const [searchActive, setSearchActive] = useState(false);
   const searching = searchActive || query.trim().length > 1;
   const mailbox = mailboxes.find((candidate) => candidate.id === scope);
@@ -232,7 +238,7 @@ export default function MailboxScreen() {
 
   const searchResults = searching ? (
     <Animated.View entering={FadeIn} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
-      <SearchResults query={query} currentMailboxIds={scopedMailboxes.map((candidate) => candidate.id)} />
+      <SearchResults query={query} currentMailboxIds={scopedMailboxes.map((candidate) => candidate.id)} onQueryChange={applyQuery} />
     </Animated.View>
   ) : null;
   const list = (
@@ -421,6 +427,7 @@ export default function MailboxScreen() {
           <>
             {LIQUID_GLASS && barSettling ? null : (
               <Stack.SearchBar
+                ref={searchBar}
                 placement={LIQUID_GLASS && filterEnabled ? 'integratedButton' : 'automatic'}
                 placeholder={t('search.placeholder')}
                 hideWhenScrolling={false}
