@@ -39,12 +39,30 @@ export interface FolderRow {
 
 export function visibleFolders(mailboxes: Mailbox[], collapsedIds: string[]): FolderRow[] {
   const byId = new Map(mailboxes.map((mailbox) => [mailbox.id, mailbox]));
-  const parentIds = new Set(mailboxes.flatMap((mailbox) => (mailbox.parentId ? [mailbox.parentId] : [])));
-  const folded = (mailbox: Mailbox): boolean => {
-    const parent = mailbox.parentId ? byId.get(mailbox.parentId) : undefined;
-    return parent !== undefined && (collapsedIds.includes(parent.id) || folded(parent));
+  const children = new Map<string, Mailbox[]>();
+  for (const mailbox of mailboxes) {
+    if (!mailbox.parentId) continue;
+    const siblings = children.get(mailbox.parentId) ?? [];
+    siblings.push(mailbox);
+    children.set(mailbox.parentId, siblings);
+  }
+  const collapsed = new Set(collapsedIds);
+  const emitted = new Set<string>();
+  const rows: FolderRow[] = [];
+  const emit = (mailbox: Mailbox): void => {
+    emitted.add(mailbox.id);
+    const hasChildren = children.has(mailbox.id);
+    rows.push({ mailbox, parent: hasChildren });
+    if (collapsed.has(mailbox.id)) return;
+    for (const child of children.get(mailbox.id) ?? []) {
+      if (!emitted.has(child.id)) emit(child);
+    }
   };
-  return mailboxes.filter((mailbox) => !folded(mailbox)).map((mailbox) => ({ mailbox, parent: parentIds.has(mailbox.id) }));
+  for (const mailbox of mailboxes) {
+    const parentInList = mailbox.parentId ? byId.has(mailbox.parentId) : false;
+    if (!emitted.has(mailbox.id) && !parentInList) emit(mailbox);
+  }
+  return rows;
 }
 
 export function isInAllInboxes(mailbox: Mailbox): boolean {
