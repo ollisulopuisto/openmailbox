@@ -92,10 +92,17 @@ export default function MailboxScreen() {
   const filterEnabled = useSettingsStore((state) => state.filterEnabled);
   const setFilterEnabled = useSettingsStore((state) => state.setFilterEnabled);
   const filterCriteria = useSettingsStore((state) => state.filterCriteria);
+  const inboxOnlyDefaultAccount = useSettingsStore((state) => state.inboxOnlyDefaultAccount);
+  const defaultAccountId = useSettingsStore((state) => state.defaultAccountId);
   const today = new Date().toDateString();
-  const filter = useMemo(
+  const baseFilter = useMemo(
     () => (filterEnabled ? coreFilter(filterCriteria, accounts.map((candidate) => candidate.id), unified, new Date()) : EMPTY_THREAD_FILTER),
     [filterEnabled, filterCriteria, accounts, unified, today],
+  );
+  const onlyAccount = unified && inboxOnlyDefaultAccount && accounts.some((candidate) => candidate.id === defaultAccountId) ? defaultAccountId : null;
+  const filter = useMemo(
+    () => (onlyAccount ? { ...baseFilter, accountIds: [onlyAccount] } : baseFilter),
+    [baseFilter, onlyAccount],
   );
   const filterKey = JSON.stringify(filter);
   const kept = useRef({ filterKey, threadIds: [] as string[] });
