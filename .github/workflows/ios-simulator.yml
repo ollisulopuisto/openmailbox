@@ -1,0 +1,137 @@
+name: Build iOS Simulator App
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to build (branch, tag, or SHA)"
+        required: false
+        default: "dev"
+        type: string
+      configuration:
+        description: "Xcode build configuration"
+        required: false
+        default: "Release"
+        type: choice
+        options:
+          - Release
+          - Debug
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ inputs.ref || github.ref }}-${{ inputs.configuration || 'Release' }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: iOS Simulator (${{ inputs.configuration || 'Release' }})
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Locate Yarn cache
+        id: yarn-cache
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Yarn downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: |
+            yarn-${{ runner.os }}-
+
+      - name: Install JS dependencies
+        run: yarn install --immutable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            core/target
+          key: cargo-${{ runner.os }}-ios-${{ hashFiles('core/rust-toolchain.toml', 'core/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-ios-
+
+      - name: Build Rust core for iOS
+        run: tools/build-core.sh ios --release
+
+      - name: Generate iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: pod install
+
+      - name: Detect workspace and scheme
+        id: xcode
+        run: |
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)
+          if [[ -z "$workspace" ]]; then
+            echo "::error::No .xcworkspace found in ios/"
+            exit 1
+          fi
+          scheme=$(xcodebuild -list -json -workspace "$workspace" | python3 -c 'import json, sys; schemes = json.load(sys.stdin)["workspace"]["schemes"]; print(next((s for s in schemes if "OpenMailbox" in s or "Open Mailbox" in s), schemes[0]))')
+          echo "workspace=$workspace" >> "$GITHUB_OUTPUT"
+          echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
+          echo "Detected workspace=$workspace scheme=$scheme"
+
+      - name: Build unsigned iOS Simulator app
+        env:
+          CONFIGURATION: ${{ inputs.configuration || 'Release' }}
+          WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          SCHEME: ${{ steps.xcode.outputs.scheme }}
+        run: |
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Package Simulator app
+        env:
+          CONFIGURATION: ${{ inputs.configuration || 'Release' }}
+        run: |
+          app_path=$(find "build/DerivedData/Build/Products/${CONFIGURATION}-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
+          if [[ -z "$app_path" ]]; then
+            echo "::error::No .app found in DerivedData build products"
+            exit 1
+          fi
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "$app_path" "dist/OpenMailbox-ios-simulator-${CONFIGURATION}.zip"
+
+      - name: Upload Simulator app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-${{ inputs.configuration || 'Release' }}
+          path: dist/OpenMailbox-ios-simulator-*.zip
+          retention-days: 14
