@@ -589,10 +589,17 @@ fn search_leaves_out_read_messages_when_the_query_asks_for_unread() {
         )
         .unwrap();
     store
-        .insert_messages("alice", trash, &[message(3, "c@x", &[], 3_000, false)])
+        .insert_messages(
+            "alice",
+            trash,
+            &[
+                message(3, "c@x", &[], 3_000, false),
+                message(4, "d@x", &[], 4_000, true),
+            ],
+        )
         .unwrap();
 
-    assert_eq!(store.search("subj", 10, &[]).unwrap().len(), 3);
+    assert_eq!(store.search("subj", 10, &[]).unwrap().len(), 4);
 
     let unread = store.search("subj is:unread", 10, &[]).unwrap();
     let received: Vec<i64> = unread.iter().map(|hit| hit.email.received_at).collect();

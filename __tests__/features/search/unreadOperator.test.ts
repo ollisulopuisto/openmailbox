@@ -14,6 +14,7 @@ describe('unread operator', () => {
     expect(withUnreadOperator('atlas')).toBe('atlas is:unread');
     expect(withUnreadOperator('  atlas  ')).toBe('atlas is:unread');
     expect(withUnreadOperator('atlas is:unread')).toBe('atlas is:unread');
+    expect(withUnreadOperator('')).toBe('is:unread');
   });
 
   it('removes every copy of the operator and leaves the rest alone', () => {

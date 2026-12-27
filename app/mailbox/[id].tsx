@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { SearchBarCommands } from 'react-native-screens';
 import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
+import type { SearchBarCommands } from 'react-native-screens';
 import { useTranslation } from 'react-i18next';
 import { FlashList } from '@shopify/flash-list';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -76,12 +76,12 @@ export default function MailboxScreen() {
   const accounts = useAccounts();
   const mailboxes = useMailboxes();
   const [query, setQuery] = useState('');
+  const [searchActive, setSearchActive] = useState(false);
   const searchBar = useRef<SearchBarCommands>(null);
-  const applyQuery = (text: string) => {
+  const applyQuery = useCallback((text: string) => {
     setQuery(text);
     searchBar.current?.setText(text);
-  };
-  const [searchActive, setSearchActive] = useState(false);
+  }, []);
   const searching = searchActive || query.trim().length > 1;
   const mailbox = mailboxes.find((candidate) => candidate.id === scope);
   const categoriesEnabled = useSettingsStore((state) => state.categoriesEnabled);

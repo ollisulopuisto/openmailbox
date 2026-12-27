@@ -142,13 +142,6 @@ describe('SearchResults', () => {
     expect(onQueryChange).toHaveBeenLastCalledWith('atlas is:unread');
   });
 
-  it('does not offer the chip where the screen cannot change the query', async () => {
-    renderWithProviders(<SearchResults query="atlas" />);
-    await screen.findByText('Claire Dubois');
-
-    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.disabled).toBe(true);
-  });
-
   it('reads the chip from a typed operator and clears it when pressed', async () => {
     const onQueryChange = jest.fn();
     renderWithProviders(<SearchResults query="atlas is:unread" onQueryChange={onQueryChange} />);
@@ -159,6 +152,21 @@ describe('SearchResults', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Unread' }));
 
     expect(onQueryChange).toHaveBeenLastCalledWith('atlas');
+  });
+
+  it('hides the unread chip when no query setter is given', async () => {
+    renderWithProviders(<SearchResults query="atlas" />);
+    await screen.findByText('Claire Dubois');
+
+    expect(screen.queryByRole('button', { name: 'Unread' })).toBeNull();
+  });
+
+  it('does not show no results when the query only asks for unread', async () => {
+    core.search.mockResolvedValue([]);
+    renderWithProviders(<SearchResults query="is:unread" onQueryChange={jest.fn()} />);
+
+    await waitFor(() => expect(core.search).toHaveBeenLastCalledWith('is:unread', expect.any(Number), []));
+    expect(screen.queryByText('No Results')).toBeNull();
   });
 
   it('clears the selection when the search scope changes', async () => {

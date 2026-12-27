@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { SearchBarCommands } from 'react-native-screens';
 import { Redirect, Stack, useRouter, useTheme } from 'expo-router';
+import type { SearchBarCommands } from 'react-native-screens';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, Inbox, Settings, TriangleAlert } from 'lucide-react-native';
@@ -162,13 +162,13 @@ export default function MailboxesScreen() {
   const accountNames = useSettingsStore((state) => state.accountNames);
   const syncLabel = useSyncLabel(accounts.map((account) => account.id));
   const [query, setQuery] = useState('');
-  const searchBar = useRef<SearchBarCommands>(null);
-  const applyQuery = (text: string) => {
-    setQuery(text);
-    searchBar.current?.setText(text);
-  };
   const [searchActive, setSearchActive] = useState(false);
   const [menuMailbox, setMenuMailbox] = useState<Mailbox | null>(null);
+  const searchBar = useRef<SearchBarCommands>(null);
+  const applyQuery = useCallback((text: string) => {
+    setQuery(text);
+    searchBar.current?.setText(text);
+  }, []);
 
   const mailboxesByAccount = useMemo(() => {
     const grouped = new Map<string, Mailbox[]>();

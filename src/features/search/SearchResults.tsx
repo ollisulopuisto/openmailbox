@@ -144,6 +144,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
   const [scope, setScope] = useState<Scope>('all');
   const unreadOnly = hasUnreadOperator(query);
   const deferredQuery = useDeferredValue(query);
+  const searchTerms = withoutUnreadOperator(deferredQuery);
   const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined);
   const departed = useDepartedHitsStore((state) => state.emailIds);
   useEffect(() => () => useDepartedHitsStore.getState().forget(), [deferredQuery]);
@@ -181,11 +182,11 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
           onMore={setSheetThread}
           selected={checked}
         >
-          {(surface) => <SearchResultRow thread={item} query={deferredQuery} surface={surface} onOpen={onOpen} selected={checked} />}
+          {(surface) => <SearchResultRow thread={item} query={searchTerms} surface={surface} onOpen={onOpen} selected={checked} />}
         </SwipeableThreadRow>
       );
     },
-    [actionsOf, open, run, deferredQuery, selecting, selected, toggle],
+    [actionsOf, open, run, searchTerms, selecting, selected, toggle],
   );
 
   return (
@@ -202,7 +203,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
         ListHeaderComponent={
           <View style={styles.header}>
             {currentMailboxIds ? (
-              <View style={styles.scope}>
+              <View style={[styles.scope, !onQueryChange && styles.scopeOnly]}>
                 <SegmentedPicker
                   accessibilityLabel={t('search.title')}
                   value={scope}
@@ -217,20 +218,21 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
                 />
               </View>
             ) : null}
-            <View style={styles.filter}>
-              <Chip
-                small
-                active={unreadOnly}
-                disabled={!onQueryChange}
-                accessibilityLabel={t('threads.filters.unread')}
-                onPress={() => {
-                  selection.clear();
-                  onQueryChange?.(unreadOnly ? withoutUnreadOperator(query) : withUnreadOperator(query));
-                }}
-              >
-                {t('threads.filters.unread')}
-              </Chip>
-            </View>
+            {onQueryChange ? (
+              <View style={styles.filter}>
+                <Chip
+                  small
+                  active={unreadOnly}
+                  accessibilityLabel={t('threads.filters.unread')}
+                  onPress={() => {
+                    selection.clear();
+                    onQueryChange(unreadOnly ? withoutUnreadOperator(query) : withUnreadOperator(query));
+                  }}
+                >
+                  {t('threads.filters.unread')}
+                </Chip>
+              </View>
+            ) : null}
             {threads.length > 0 || selecting ? (
               <View style={[styles.section, { borderBottomColor: colors.border }]}>
                 <Typography weight="600" numberOfLines={1} style={[styles.sectionTitle, { color: colors.textSecondary }]}>
@@ -260,7 +262,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
           </View>
         }
         ListEmptyComponent={
-          deferredQuery.trim().length > 1 && !results.isFetching ? (
+          searchTerms.length > 1 && !results.isFetching ? (
             <EmptyState icon={<Search />} title={t('search.noResults')} description={t('search.localOnly')} />
           ) : null
         }
@@ -286,6 +288,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
 const styles = StyleSheet.create({
   header: { paddingTop: 8 },
   scope: { paddingHorizontal: 16, paddingBottom: 8 },
+  scopeOnly: { paddingBottom: 16 },
   filter: { paddingHorizontal: 16, paddingBottom: 16 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: 16, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   sectionTitle: { flex: 1, fontSize: 15 },
