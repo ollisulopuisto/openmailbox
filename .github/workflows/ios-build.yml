@@ -1,4 +1,4 @@
-name: Build iOS Simulator App
+name: Build Unsigned iOS App
 
 on:
   workflow_dispatch:
@@ -8,6 +8,14 @@ on:
         required: false
         default: "dev"
         type: string
+      target:
+        description: "Build target (device produces an unsigned .ipa for local re-signing)"
+        required: false
+        default: "device"
+        type: choice
+        options:
+          - device
+          - simulator
       configuration:
         description: "Xcode build configuration"
         required: false
@@ -26,12 +34,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-simulator-${{ inputs.ref || github.ref }}-${{ inputs.configuration || 'Release' }}
+  group: ios-build-${{ inputs.ref || github.ref }}-${{ inputs.target || 'device' }}-${{ inputs.configuration || 'Release' }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: iOS Simulator (${{ inputs.configuration || 'Release' }})
+    name: iOS ${{ inputs.target || 'device' }} (${{ inputs.configuration || 'Release' }})
     runs-on: macos-26
     timeout-minutes: 45
 
@@ -99,39 +107,60 @@ jobs:
           echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
           echo "Detected workspace=$workspace scheme=$scheme"
 
-      - name: Build unsigned iOS Simulator app
+      - name: Build unsigned iOS app
         env:
+          TARGET: ${{ inputs.target || 'device' }}
           CONFIGURATION: ${{ inputs.configuration || 'Release' }}
           WORKSPACE: ${{ steps.xcode.outputs.workspace }}
           SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
+          if [[ "$TARGET" == "device" ]]; then
+            sdk="iphoneos"
+            destination="generic/platform=iOS"
+          else
+            sdk="iphonesimulator"
+            destination="generic/platform=iOS Simulator"
+          fi
+          echo "sdk=$sdk" >> "$GITHUB_ENV"
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration "$CONFIGURATION" \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -sdk "$sdk" \
+            -destination "$destination" \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
             build
 
-      - name: Package Simulator app
+      - name: Package artifact
         env:
+          TARGET: ${{ inputs.target || 'device' }}
           CONFIGURATION: ${{ inputs.configuration || 'Release' }}
         run: |
-          app_path=$(find "build/DerivedData/Build/Products/${CONFIGURATION}-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
+          products_dir="build/DerivedData/Build/Products/${CONFIGURATION}-${sdk}"
+          app_path=$(find "$products_dir" -maxdepth 1 -name '*.app' | head -n 1)
           if [[ -z "$app_path" ]]; then
-            echo "::error::No .app found in DerivedData build products"
+            echo "::error::No .app found in $products_dir"
             exit 1
           fi
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent "$app_path" "dist/OpenMailbox-ios-simulator-${CONFIGURATION}.zip"
+          if [[ "$TARGET" == "device" ]]; then
+            mkdir -p build/Payload
+            ditto "$app_path" "build/Payload/$(basename "$app_path")"
+            (cd build && zip -qry "../dist/OpenMailbox-unsigned-${CONFIGURATION}.ipa" Payload)
+            echo "artifact_path=dist/OpenMailbox-unsigned-${CONFIGURATION}.ipa" >> "$GITHUB_ENV"
+          else
+            ditto -c -k --sequesterRsrc --keepParent "$app_path" "dist/OpenMailbox-ios-simulator-${CONFIGURATION}.zip"
+            echo "artifact_path=dist/OpenMailbox-ios-simulator-${CONFIGURATION}.zip" >> "$GITHUB_ENV"
+          fi
 
-      - name: Upload Simulator app artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ios-simulator-${{ inputs.configuration || 'Release' }}
-          path: dist/OpenMailbox-ios-simulator-*.zip
+          name: ios-${{ inputs.target || 'device' }}-${{ inputs.configuration || 'Release' }}
+          path: ${{ env.artifact_path }}
           retention-days: 14
