@@ -3,6 +3,7 @@ import { Dimensions } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 
 import { useRemoval } from '@/features/threads/useRemoval';
+import { useSettingsStore } from '@/stores/settingsStore';
 
 const reanimated = jest.requireMock<{
   useSharedValue: (initial: unknown) => { value: unknown };
@@ -17,6 +18,7 @@ let animatedStyle: () => object = () => ({});
 
 describe('useRemoval', () => {
   beforeEach(() => {
+    useSettingsStore.setState({ reduceMotion: false });
     jest.spyOn(reanimated, 'useSharedValue').mockImplementation((initial) => useState(() => ({ value: initial }))[0]);
     jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation((updater) => {
       animatedStyle = updater;
@@ -56,5 +58,15 @@ describe('useRemoval', () => {
     act(() => result.current.restore());
     expect(animatedStyle()).toEqual({ height: 'auto', transform: [{ translateX: 0 }] });
     expect(result.current.removing.current).toBe(false);
+  });
+
+  it('collapses without sliding when reduceMotion is on', async () => {
+    useSettingsStore.setState({ reduceMotion: true });
+    const withTiming = jest.spyOn(reanimated, 'withTiming');
+    const { result } = renderHook(() => useRemoval('thread-1'));
+    await act(() => result.current.remove('right'));
+    expect(withTiming).not.toHaveBeenCalled();
+    expect(animatedStyle()).toEqual({ height: 0, transform: [{ translateX: 0 }] });
+    expect(result.current.removing.current).toBe(true);
   });
 });

@@ -10,7 +10,8 @@ import type { EmailSummary } from '@openmailbox/mail-core';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { MESSAGE_ACTION_PRESENTATION, readerSwipeActions, type MessageActionId } from '@/features/reader/messageActions';
-import { SWIPE_COLORS, SwipeableItem, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
+import { SwipeableItem, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
+import { swipeActionColor } from '@/features/threads/feedback';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 import { useRemoval } from '@/features/threads/useRemoval';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -53,7 +54,8 @@ export function AddressLine({ label, addresses }: { label: string; addresses: Ma
 
 function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const theme = useTheme();
+  const { colors } = theme;
   const readerSwipe = useSettingsStore((state) => state.readerSwipe);
   const [details, setDetails] = useState(false);
   const swipeable = useRef<SwipeableMethods>(null);
@@ -99,7 +101,7 @@ function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle,
       return {
         label: t(label),
         Icon,
-        color: SWIPE_COLORS[action] ?? '#8e8e93',
+        color: swipeActionColor(action, theme),
         onPress: () => {
           if (removing.current) return;
           if (action !== 'delete') swipeable.current?.close();
@@ -112,7 +114,7 @@ function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle,
       right: rightActions.map(item),
       fullRight: true,
     };
-  }, [t, readAction, rightActions, onMenuAction, removing]);
+  }, [t, theme, readAction, rightActions, onMenuAction, removing]);
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => onLayout?.(email.id, event.nativeEvent.layout.y, event.nativeEvent.layout.height),

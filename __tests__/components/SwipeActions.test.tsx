@@ -6,6 +6,7 @@ import type { SharedValue } from 'react-native-reanimated';
 import { Flag, Mail, Reply, Trash2 } from 'lucide-react-native';
 
 import { SwipeableItem, visibleCentre, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
+import { swipeActionColor } from '@/features/threads/feedback';
 import { lightTheme } from '@/theme';
 import { Typography } from '@/ui/components';
 
@@ -24,8 +25,12 @@ const action = (label: string, Icon: SwipeActionItem['Icon'], color: string): Sw
 
 function makeItems(): SwipeItems {
   return {
-    left: [action('Unread', Mail, '#109be6')],
-    right: [action('Reply', Reply, '#0a84ff'), action('Flag', Flag, '#ff9500'), action('Delete', Trash2, '#ff3b30')],
+    left: [action('Unread', Mail, swipeActionColor('markRead', lightTheme))],
+    right: [
+      action('Reply', Reply, swipeActionColor('reply', lightTheme)),
+      action('Flag', Flag, swipeActionColor('flag', lightTheme)),
+      action('Delete', Trash2, swipeActionColor('delete', lightTheme)),
+    ],
     fullRight: true,
   };
 }
@@ -165,7 +170,12 @@ describe('SwipeableItem', () => {
       (node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.borderRadius === 25,
     );
     expect(circles.map((circle) => StyleSheet.flatten(circle.props.style))).toEqual(
-      ['#109be6', '#0a84ff', '#ff9500', '#ff3b30'].map((backgroundColor) =>
+      [
+        swipeActionColor('markRead', lightTheme),
+        swipeActionColor('reply', lightTheme),
+        swipeActionColor('flag', lightTheme),
+        swipeActionColor('delete', lightTheme),
+      ].map((backgroundColor) =>
         expect.objectContaining({ width: 50, height: 50, borderRadius: 25, backgroundColor }),
       ),
     );
@@ -273,5 +283,13 @@ describe('SwipeableItem', () => {
 
   it('keeps the buttons centred on an item without visible insets', () => {
     expect(bandOffsetAfterDrag({ pageY: 300, height: 88 }).offset).toBe(0);
+  });
+
+  it('uses black icons on swipe circles in dark mode', () => {
+    renderWithProviders(<Item items={makeItems()} />, { dark: true });
+    startSwipe();
+    const icons = screen.UNSAFE_root.findAll((node) => node.props.size === 22 && typeof node.props.color === 'string');
+    expect(icons.length).toBeGreaterThan(0);
+    for (const icon of icons) expect(icon.props.color).toBe('#000000');
   });
 });
