@@ -170,7 +170,7 @@ jest.mock('react-native-reanimated', () => {
     withSequence: (...values) => values.at(-1),
     withDelay: (_delay, value) => value,
     cancelAnimation: () => undefined,
-    Easing: { out: (easing) => easing, quad: (progress) => progress },
+    Easing: { out: (easing) => easing, quad: (progress) => progress, bezier: () => (progress) => progress },
     FadeIn: { duration: () => ({}) },
     FadeOut: { duration: () => ({}) },
     LinearTransition: {},

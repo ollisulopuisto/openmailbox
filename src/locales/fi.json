@@ -491,6 +491,7 @@
   },
   "undo": {
     "archived": "Arkistoitu",
+    "deletedForever": "Poistettu pysyvästi",
     "moved": "Siirretty kansioon {{mailbox}}",
     "movedToInbox": "Siirretty saapuneisiin",
     "movedToJunk": "Siirretty roskapostiin",

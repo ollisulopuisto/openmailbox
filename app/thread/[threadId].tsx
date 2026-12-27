@@ -214,13 +214,14 @@ export default function ThreadScreen() {
     if (!thread) return false;
     const forever = threadActions.confirms('delete', thread);
     if (forever && !(await confirmDeleteForever())) return false;
-    await slideAway?.();
+    const feedback = slideAway?.();
     try {
       const moves = await mailCore().moveMessages([email.id], thread.mailboxId, new Destination.Trash(), forever ? 0 : UNDO_HOLD_MS);
       if (moves.length === 0 || moves.some(({ relocation }) => relocation.targetMailboxId === thread.mailboxId)) return false;
       if (!forever && moves.length === 1 && moves[0].relocation.targetMailboxId) {
         useUndoStore.getState().show({ label: t('undo.trashed'), moves });
       }
+      await feedback;
       return true;
     } catch {
       return false;
@@ -316,6 +317,7 @@ export default function ThreadScreen() {
                   expanded={expandedIds?.has(item.email.id) ?? false}
                   isLast={item.email === latest}
                   canArchive={canArchive}
+                  deletesForGood={thread ? threadActions.confirms('delete', thread) : false}
                   onToggle={toggle}
                   onAction={onMessageAction}
                   onLayout={item.email.id === start?.scrollTarget ? scrollToCard : undefined}

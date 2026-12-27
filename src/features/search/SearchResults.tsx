@@ -154,7 +154,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
   );
   const [sheetThread, setSheetThread] = useState<ThreadSummary | null>(null);
   const [moving, setMoving] = useState<ThreadSummary | null>(null);
-  const { run, actionsFor, moveTo } = useThreadActions(setMoving, undefined, shownMessage);
+  const { run, actionsFor, moveTo, confirms } = useThreadActions(setMoving, undefined, shownMessage);
   const actionsOf = useCallback((thread: ThreadSummary) => actionsFor(thread).filter((action) => action !== 'categorize'), [actionsFor]);
   const selection = useThreadSelection();
   const { active: selecting, selected, toggle } = selection;
@@ -176,6 +176,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
         <SwipeableThreadRow
           thread={item}
           canArchive={actions.includes('archive')}
+          deletesForGood={confirms('delete', item)}
           menuActions={selecting ? undefined : actions}
           onOpen={onOpen}
           onAction={run}
@@ -186,7 +187,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
         </SwipeableThreadRow>
       );
     },
-    [actionsOf, open, run, searchTerms, selecting, selected, toggle],
+    [actionsOf, confirms, open, run, searchTerms, selecting, selected, toggle],
   );
 
   return (

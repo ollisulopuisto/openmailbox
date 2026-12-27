@@ -495,7 +495,8 @@
     "movedToInbox": "Remis dans la boîte de réception",
     "movedToJunk": "Placé dans les indésirables",
     "trashed": "Placé dans la corbeille",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "deletedForever": "Supprimé définitivement"
   },
   "units": {
     "bytes": "{{value}} o",

@@ -44,9 +44,14 @@ function showAgain(threads: ThreadReference[]): void {
   queryClient.invalidateQueries({ queryKey: ['threads'] });
 }
 
-export async function moveWithUndo(threads: ThreadReference[], destination: Destination, label: string): Promise<void> {
+export async function moveWithUndo(
+  threads: ThreadReference[],
+  destination: Destination,
+  label: string,
+  afterFeedback?: () => Promise<void>,
+): Promise<void> {
   haptic();
-  hideFromLists(threads);
+  if (!afterFeedback) hideFromLists(threads);
   const results = await Promise.allSettled(threads.map((thread) => relocate(thread, destination, UNDO_HOLD_MS)));
   const moves = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   const undoable = moves.filter(({ relocation }) => relocation.targetMailboxId && relocation.emailIds.length > 0);
@@ -55,6 +60,10 @@ export async function moveWithUndo(threads: ThreadReference[], destination: Dest
   if (rejected) {
     showAgain(threads.filter((_thread, index) => results[index].status === 'rejected'));
     throw rejected.reason;
+  }
+  if (afterFeedback) {
+    await afterFeedback();
+    hideFromLists(threads);
   }
 }
 
@@ -66,15 +75,17 @@ export function deleteThreadsForever(threads: ThreadReference[], slideAway?: () 
         text: i18n.t('threads.deleteForever'),
         style: 'destructive',
         onPress: () => {
-          Promise.resolve(slideAway?.())
-            .then(() => {
-              haptic();
-              hideFromLists(threads);
-              return Promise.all(
-                threads.map((thread) => relocate(thread, new Destination.Trash(), 0)),
-              );
+          const feedback = slideAway?.();
+          haptic();
+          if (!feedback) hideFromLists(threads);
+          Promise.all(threads.map((thread) => relocate(thread, new Destination.Trash(), 0)))
+            .then(async () => {
+              if (feedback) {
+                await feedback;
+                hideFromLists(threads);
+              }
+              resolve(true);
             })
-            .then(() => resolve(true))
             .catch(() => {
               showAgain(threads);
               resolve(false);

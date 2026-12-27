@@ -4,7 +4,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import ReanimatedSwipeable, { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { ThreadSummary } from '@openmailbox/mail-core';
 
-import { swipeActionColor } from '@/features/threads/feedback';
+import { COLLAPSE_LEAD_MS, STRIP_HOLD_MS, STRIP_WIPE_MS, swipeActionColor } from '@/features/threads/feedback';
 import { SwipeableThreadRow } from '@/features/threads/components/SwipeableThreadRow';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { lightTheme } from '@/theme';
@@ -58,7 +58,7 @@ function swipeFully(side: 'left' | 'right') {
   act(() => swipeable().props.onSwipeableWillOpen(side === 'right' ? SwipeDirection.LEFT : SwipeDirection.RIGHT));
 }
 
-function setup(overrides: { canArchive?: boolean; flagged?: boolean; onAction?: jest.Mock } = {}) {
+function setup(overrides: { canArchive?: boolean; deletesForGood?: boolean; flagged?: boolean; onAction?: jest.Mock } = {}) {
   const thread = makeThread({ isFlagged: overrides.flagged ?? false });
   const onAction = overrides.onAction ?? jest.fn();
   const onMore = jest.fn();
@@ -66,6 +66,7 @@ function setup(overrides: { canArchive?: boolean; flagged?: boolean; onAction?: 
     <SwipeableThreadRow
       thread={thread}
       canArchive={overrides.canArchive ?? true}
+      deletesForGood={overrides.deletesForGood}
       onOpen={jest.fn()}
       onAction={onAction}
       onMore={onMore}
@@ -169,7 +170,7 @@ describe('SwipeableThreadRow', () => {
     ]);
   });
 
-  it('lets a removing full swipe slide the row away and collapse it before the thread leaves', async () => {
+  it('lets a removing full swipe show the strip, wipe and collapse it before the thread leaves', async () => {
     useSettingsStore.setState({ swipeLeft: 'delete' });
     const finishAnimations = holdTimingCallbacks();
     const removed = jest.fn();
@@ -182,11 +183,22 @@ describe('SwipeableThreadRow', () => {
     startSwipe();
     swipeFully('right');
     expect(onAction.mock.calls).toEqual([['delete', thread, expect.any(Function)]]);
+    expect(screen.getByTestId('feedback-strip', { includeHiddenElements: true })).toBeOnTheScreen();
     await act(async () => undefined);
     expect(removed).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(STRIP_HOLD_MS + STRIP_WIPE_MS - COLLAPSE_LEAD_MS));
     finishAnimations();
     await act(async () => undefined);
     expect(removed).toHaveBeenCalledTimes(1);
+  });
+
+  it('springs back instead of deleting for good on a full swipe', () => {
+    useSettingsStore.setState({ swipeLeft: 'delete' });
+    const { onAction } = setup({ deletesForGood: true });
+    startSwipe();
+    swipeFully('right');
+    expect(onAction).not.toHaveBeenCalled();
+    expect(swipeableMethods.close).toHaveBeenCalled();
   });
 
   it('runs a full swipe that keeps the row at once', () => {
@@ -226,7 +238,7 @@ describe('SwipeableThreadRow', () => {
     });
     startSwipe();
     swipeFully('right');
-    await act(async () => undefined);
+    await act(async () => jest.advanceTimersByTime(STRIP_HOLD_MS + STRIP_WIPE_MS - COLLAPSE_LEAD_MS));
     const removalStyle = animatedStyles.map((updater) => updater()).findLast((style) => 'height' in style);
     expect(removalStyle).toEqual({ height: 'auto', transform: [{ translateX: 0 }] });
     expect(swipeableMethods.close).toHaveBeenCalled();

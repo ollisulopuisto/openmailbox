@@ -10,8 +10,9 @@ import type { EmailSummary } from '@openmailbox/mail-core';
 import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { isBusinessCategory } from '@/features/avatars/isBusinessCategory';
 import { MESSAGE_ACTION_PRESENTATION, readerSwipeActions, type MessageActionId } from '@/features/reader/messageActions';
+import { FeedbackStrip } from '@/features/threads/components/FeedbackStrip';
 import { SwipeableItem, type SwipeActionItem, type SwipeItems, type VisibleInsets } from '@/features/threads/components/SwipeActions';
-import { swipeActionColor } from '@/features/threads/feedback';
+import { stripMotionForSwipe, swipeActionColor, type StripSpec } from '@/features/threads/feedback';
 import type { ThreadActionId } from '@/features/threads/threadActions';
 import { useRemoval } from '@/features/threads/useRemoval';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -33,6 +34,7 @@ interface MessageCardProps {
   expanded: boolean;
   isLast: boolean;
   canArchive?: boolean;
+  deletesForGood?: boolean;
   onToggle: (emailId: string) => void;
   onAction: (action: MessageActionId, email: EmailSummary, slideAway?: () => Promise<void>) => unknown;
   onLayout?: (emailId: string, y: number, height: number) => void;
@@ -52,14 +54,14 @@ export function AddressLine({ label, addresses }: { label: string; addresses: Ma
   );
 }
 
-function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
+function MessageCardImpl({ email, expanded, isLast, canArchive = true, deletesForGood = false, onToggle, onAction, onLayout, visibleInsets }: MessageCardProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const { colors } = theme;
   const readerSwipe = useSettingsStore((state) => state.readerSwipe);
   const [details, setDetails] = useState(false);
   const swipeable = useRef<SwipeableMethods>(null);
-  const { ref: removalRef, style: removalStyle, remove, restore, removing } = useRemoval(email.id);
+  const { ref: removalRef, style: removalStyle, remove, restore, removing, strip, wipe } = useRemoval(email.id);
   const sender = email.from[0];
   const senderName = displayName(sender) || t('threads.unknownSender');
   const recipients = [...email.to, ...email.cc];
@@ -78,12 +80,19 @@ function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle,
 
   const removeCard = useCallback(() => {
     if (removing.current) return;
-    return Promise.resolve(onAction('delete', email, () => remove('right'))).then((done) => {
+    const stripSpec: StripSpec = {
+      family: 'thrown',
+      label: t(deletesForGood ? 'undo.deletedForever' : 'undo.trashed'),
+      Icon: MESSAGE_ACTION_PRESENTATION.delete.Icon,
+      motion: stripMotionForSwipe('thrown', 'right'),
+      final: deletesForGood,
+    };
+    return Promise.resolve(onAction('delete', email, () => remove('right', stripSpec))).then((done) => {
       if (done !== false) return;
       restore();
       swipeable.current?.close();
     });
-  }, [onAction, email, remove, restore, removing]);
+  }, [t, deletesForGood, onAction, email, remove, restore, removing]);
 
   const onMenuAction = useCallback(
     (action: MessageActionId) => (action === 'delete' ? removeCard() : onAction(action, email)),
@@ -107,6 +116,12 @@ function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle,
           if (action !== 'delete') swipeable.current?.close();
           return onMenuAction(action);
         },
+        onFullSwipe:
+          action === 'delete' && deletesForGood
+            ? () => {
+                swipeable.current?.close();
+              }
+            : undefined,
       };
     };
     return {
@@ -114,7 +129,7 @@ function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle,
       right: rightActions.map(item),
       fullRight: true,
     };
-  }, [t, theme, readAction, rightActions, onMenuAction, removing]);
+  }, [t, theme, deletesForGood, readAction, rightActions, onMenuAction, removing]);
 
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => onLayout?.(email.id, event.nativeEvent.layout.y, event.nativeEvent.layout.height),
@@ -223,6 +238,7 @@ function MessageCardImpl({ email, expanded, isLast, canArchive = true, onToggle,
           ) : null}
         </View>
       </SwipeableItem>
+      {strip ? <FeedbackStrip spec={strip} progress={wipe} /> : null}
     </Animated.View>
   );
 }

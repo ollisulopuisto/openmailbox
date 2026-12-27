@@ -10,6 +10,7 @@ import { ContactAvatar } from '@/features/avatars/ContactAvatar';
 import { MessageBody } from '@/features/reader/components/MessageBody';
 import { MESSAGE_CARD_RADIUS, MessageCard } from '@/features/reader/components/MessageCard';
 import { ThreadActionSheet } from '@/features/threads/components/ThreadActionSheet';
+import { COLLAPSE_LEAD_MS, STRIP_FINAL_HOLD_MS, STRIP_HOLD_MS, STRIP_WIPE_MS } from '@/features/threads/feedback';
 import { UNDO_HOLD_MS } from '@/features/threads/moves';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUndoStore } from '@/stores/undoStore';
@@ -282,6 +283,8 @@ describe('reader', () => {
     expect([emailIds, contextMailboxId, hold]).toEqual([['email-2'], 'mailbox-inbox', UNDO_HOLD_MS]);
     expect(Destination.Trash.instanceOf(destination)).toBe(true);
     expect(useUndoStore.getState().entry).toEqual({ label: 'Moved to Trash', moves: [move] });
+    expect(screen.getByTestId('feedback-strip', { includeHiddenElements: true })).toBeOnTheScreen();
+    await act(async () => jest.advanceTimersByTime(STRIP_HOLD_MS + STRIP_WIPE_MS - COLLAPSE_LEAD_MS));
     await waitFor(() => expect(screen.queryByText('Nadia Benali')).toBeNull());
     expect(screen.getByText('Claire Dubois')).toBeOnTheScreen();
     expect(mockRouter.back).not.toHaveBeenCalled();
@@ -319,14 +322,12 @@ describe('reader', () => {
     expect(screen.getByText('Nadia Benali')).toBeOnTheScreen();
   });
 
-  it('asks before a message slides out of the trash and deletes it for good once it has', async () => {
+  it('asks before a message shows the final strip and deletes it for good', async () => {
     mockParams = { threadId: 'thread-1', mailboxId: 'mailbox-trash' };
     core.moveMessages.mockResolvedValue([
       { sourceMailboxId: 'mailbox-trash', relocation: { emailIds: ['email-2'], targetMailboxId: undefined } },
     ]);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    const timing = jest.spyOn(reanimated, 'withTiming');
-    const slides = () => timing.mock.calls.filter(([target]) => target === -Dimensions.get('window').width);
     renderWithProviders(<ThreadScreen />);
     await screen.findByText('Nadia Benali');
     swipeableMethods.close.mockClear();
@@ -334,17 +335,17 @@ describe('reader', () => {
     await chooseMessageAction(0, 'Delete');
 
     expect(alert).toHaveBeenCalledWith('Delete permanently?', expect.any(String), expect.any(Array));
-    expect(slides()).toHaveLength(0);
+    expect(screen.queryByTestId('feedback-strip', { includeHiddenElements: true })).toBeNull();
     expect(core.moveMessages).not.toHaveBeenCalled();
     await act(async () => alert.mock.calls[0][2]!.find((button) => button.style === 'destructive')!.onPress!());
-    expect(slides()).toHaveLength(1);
-    const slideOrder = timing.mock.invocationCallOrder[timing.mock.calls.indexOf(slides()[0])];
-    expect(slideOrder).toBeLessThan(core.moveMessages.mock.invocationCallOrder[0]);
+    expect(screen.getByTestId('feedback-strip', { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByText('Deleted permanently', { includeHiddenElements: true })).toBeOnTheScreen();
     const [emailIds, contextMailboxId, destination, hold] = core.moveMessages.mock.calls[0];
     expect([emailIds, contextMailboxId, hold]).toEqual([['email-2'], 'mailbox-trash', 0]);
     expect(Destination.Trash.instanceOf(destination)).toBe(true);
     expect(useUndoStore.getState().entry).toBeNull();
     expect(swipeableMethods.close).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(STRIP_FINAL_HOLD_MS + STRIP_WIPE_MS - COLLAPSE_LEAD_MS));
   });
 
   it('puts a message back when deleting it from the trash only moves it into the trash', async () => {

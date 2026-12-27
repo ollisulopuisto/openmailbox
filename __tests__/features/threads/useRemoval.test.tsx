@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Dimensions } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 
+import { Archive, Trash2 } from 'lucide-react-native';
+
+import { STRIP_HOLD_MS, STRIP_WIPE_MS } from '@/features/threads/feedback';
 import { useRemoval } from '@/features/threads/useRemoval';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -68,5 +71,65 @@ describe('useRemoval', () => {
     expect(withTiming).not.toHaveBeenCalled();
     expect(animatedStyle()).toEqual({ height: 0, transform: [{ translateX: 0 }] });
     expect(result.current.removing.current).toBe(true);
+  });
+
+  it('holds the strip for the reading time before collapsing even when reduceMotion is on', async () => {
+    jest.useFakeTimers();
+    try {
+      useSettingsStore.setState({ reduceMotion: true });
+      const withTiming = jest.spyOn(reanimated, 'withTiming');
+      const { result } = renderHook(() => useRemoval('thread-1'));
+      const done = jest.fn();
+      act(() => {
+        result.current.remove('right', {
+          family: 'done',
+          label: 'Archived',
+          Icon: Archive,
+          motion: 'left',
+        }).then(done);
+      });
+      expect(result.current.strip?.label).toBe('Archived');
+      expect(withTiming).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(STRIP_HOLD_MS - 1));
+      expect(done).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(result.current.strip).toBeNull();
+      expect(animatedStyle()).toEqual({ height: 0, transform: [{ translateX: 0 }] });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('holds, wipes and collapses a strip when motion is enabled', async () => {
+    jest.useFakeTimers();
+    try {
+      const withTiming = jest.spyOn(reanimated, 'withTiming').mockImplementation((target, _config, callback) => {
+        callback?.(true);
+        return target;
+      });
+      const { result } = renderHook(() => useRemoval('thread-1'));
+      const done = jest.fn();
+      act(() => {
+        result.current.remove('right', {
+          family: 'thrown',
+          label: 'Moved to Trash',
+          Icon: Trash2,
+          motion: 'thrown',
+        }).then(done);
+      });
+      expect(result.current.strip?.label).toBe('Moved to Trash');
+      act(() => jest.advanceTimersByTime(STRIP_HOLD_MS));
+      expect(withTiming).toHaveBeenCalledWith(1, expect.objectContaining({ duration: STRIP_WIPE_MS }));
+      await act(async () => {
+        jest.advanceTimersByTime(STRIP_WIPE_MS);
+      });
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(animatedStyle()).toMatchObject({ height: 0 });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

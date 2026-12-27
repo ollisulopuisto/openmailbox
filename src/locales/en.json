@@ -495,7 +495,8 @@
     "movedToInbox": "Moved to Inbox",
     "movedToJunk": "Moved to Junk",
     "trashed": "Moved to Trash",
-    "undo": "Undo"
+    "undo": "Undo",
+    "deletedForever": "Deleted permanently"
   },
   "units": {
     "bytes": "{{value}} B",

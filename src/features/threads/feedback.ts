@@ -1,6 +1,24 @@
+import type { LucideIcon } from 'lucide-react-native';
+
 import type { FeedbackFamily, Theme } from '@/theme';
 
 import type { ThreadActionId } from './threadActions';
+
+export const STRIP_HOLD_MS = 540;
+export const STRIP_FINAL_HOLD_MS = 900;
+export const STRIP_WIPE_MS = 280;
+export const COLLAPSE_DURATION_MS = 200;
+export const COLLAPSE_LEAD_MS = 80;
+
+export type FeedbackMotion = 'left' | 'right' | 'curtain' | 'thrown';
+
+export interface StripSpec {
+  family: FeedbackFamily;
+  label: string;
+  Icon: LucideIcon;
+  motion: FeedbackMotion;
+  final?: boolean;
+}
 
 export const ACTION_FEEDBACK_FAMILY: Partial<Record<ThreadActionId, FeedbackFamily>> = {
   archive: 'done',
@@ -12,6 +30,26 @@ export const ACTION_FEEDBACK_FAMILY: Partial<Record<ThreadActionId, FeedbackFami
   remind: 'time',
   removeReminder: 'time',
 };
+
+export const ACTION_FEEDBACK_LABEL: Partial<Record<ThreadActionId, string>> = {
+  archive: 'undo.archived',
+  delete: 'undo.trashed',
+  junk: 'undo.movedToJunk',
+  moveToInbox: 'undo.movedToInbox',
+  notJunk: 'undo.movedToInbox',
+};
+
+export function familyMotion(family: FeedbackFamily): FeedbackMotion {
+  if (family === 'thrown') return 'thrown';
+  if (family === 'refused') return 'curtain';
+  if (family === 'time') return 'right';
+  return 'left';
+}
+
+export function stripMotionForSwipe(family: FeedbackFamily, side: 'left' | 'right'): FeedbackMotion {
+  if (side === 'left') return 'right';
+  return family === 'thrown' ? 'thrown' : 'left';
+}
 
 const MARK_COLORS: Partial<Record<ThreadActionId, string>> = {
   reply: '#0a84ff',

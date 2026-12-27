@@ -6,6 +6,7 @@ import type { SharedValue } from 'react-native-reanimated';
 import type { EmailSummary } from '@openmailbox/mail-core';
 
 import { MessageCard } from '@/features/reader/components/MessageCard';
+import { COLLAPSE_LEAD_MS, STRIP_HOLD_MS, STRIP_WIPE_MS } from '@/features/threads/feedback';
 import type { VisibleInsets } from '@/features/threads/components/SwipeActions';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { lightTheme } from '@/theme';
@@ -164,8 +165,10 @@ describe('MessageCard', () => {
       ['flag', READ_EMAIL],
       ['delete', READ_EMAIL, expect.any(Function)],
     ]);
+    expect(screen.getByTestId('feedback-strip', { includeHiddenElements: true })).toBeOnTheScreen();
     await act(async () => undefined);
     expect(deleted).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(STRIP_HOLD_MS + STRIP_WIPE_MS - COLLAPSE_LEAD_MS));
     finishAnimations();
     await act(async () => undefined);
     expect(deleted).toHaveBeenCalledTimes(1);
@@ -223,7 +226,7 @@ describe('MessageCard', () => {
     });
     startSwipe();
     swipeFully('right');
-    await act(async () => undefined);
+    await act(async () => jest.advanceTimersByTime(STRIP_HOLD_MS + STRIP_WIPE_MS - COLLAPSE_LEAD_MS));
     const removalStyle = animatedStyles.map((updater) => updater()).findLast((style) => 'height' in style);
     expect(removalStyle).toEqual({ height: 'auto', transform: [{ translateX: 0 }] });
     expect(swipeableMethods.close).toHaveBeenCalled();

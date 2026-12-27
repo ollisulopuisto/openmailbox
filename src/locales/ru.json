@@ -519,7 +519,8 @@
     "movedToInbox": "Перемещено во входящие",
     "movedToJunk": "Перемещено в спам",
     "trashed": "Перемещено в корзину",
-    "undo": "Отменить"
+    "undo": "Отменить",
+    "deletedForever": "Удалено навсегда"
   },
   "units": {
     "bytes": "{{value}} Б",
