@@ -142,6 +142,13 @@ describe('SearchResults', () => {
     expect(onQueryChange).toHaveBeenLastCalledWith('atlas is:unread');
   });
 
+  it('does not offer the chip where the screen cannot change the query', async () => {
+    renderWithProviders(<SearchResults query="atlas" />);
+    await screen.findByText('Claire Dubois');
+
+    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.disabled).toBe(true);
+  });
+
   it('reads the chip from a typed operator and clears it when pressed', async () => {
     const onQueryChange = jest.fn();
     renderWithProviders(<SearchResults query="atlas is:unread" onQueryChange={onQueryChange} />);
