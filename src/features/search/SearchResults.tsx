@@ -19,12 +19,13 @@ import type { RowSurface } from '@/features/threads/components/ThreadRow';
 import { SelectionToolbar } from '@/features/threads/components/SelectionToolbar';
 import { useThreadActions } from '@/features/threads/useThreadActions';
 import { everySelected, selectedAmong, useThreadSelection } from '@/features/threads/useThreadSelection';
-import { Button, Checkbox, EmptyState, Typography } from '@/ui/components';
+import { Button, Checkbox, Chip, EmptyState, Typography } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { SegmentedPicker } from '@/ui/SegmentedPicker';
 import { displayName } from '@/utils/addresses';
 import { formatListDate } from '@/utils/dates';
 import { highlightParts, snippetAround } from '@/utils/highlight';
+import { hasUnreadOperator, withUnreadOperator, withoutUnreadOperator } from './unreadOperator';
 
 type Scope = 'all' | 'current';
 
@@ -133,14 +134,17 @@ function SearchResultRow({
 interface SearchResultsProps {
   query: string;
   currentMailboxIds?: string[];
+  onQueryChange?: (query: string) => void;
 }
 
-export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) {
+export function SearchResults({ query, currentMailboxIds, onQueryChange }: SearchResultsProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
   const [scope, setScope] = useState<Scope>('all');
+  const unreadOnly = hasUnreadOperator(query);
   const deferredQuery = useDeferredValue(query);
+  const searchTerms = withoutUnreadOperator(deferredQuery);
   const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined);
   const departed = useDepartedHitsStore((state) => state.emailIds);
   useEffect(() => () => useDepartedHitsStore.getState().forget(), [deferredQuery]);
@@ -178,11 +182,11 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
           onMore={setSheetThread}
           selected={checked}
         >
-          {(surface) => <SearchResultRow thread={item} query={deferredQuery} surface={surface} onOpen={onOpen} selected={checked} />}
+          {(surface) => <SearchResultRow thread={item} query={searchTerms} surface={surface} onOpen={onOpen} selected={checked} />}
         </SwipeableThreadRow>
       );
     },
-    [actionsOf, open, run, deferredQuery, selecting, selected, toggle],
+    [actionsOf, open, run, searchTerms, selecting, selected, toggle],
   );
 
   return (
@@ -199,7 +203,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
         ListHeaderComponent={
           <View style={styles.header}>
             {currentMailboxIds ? (
-              <View style={styles.scope}>
+              <View style={[styles.scope, !onQueryChange && styles.scopeOnly]}>
                 <SegmentedPicker
                   accessibilityLabel={t('search.title')}
                   value={scope}
@@ -212,6 +216,22 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
                     { value: 'current', label: t('search.currentMailbox') },
                   ]}
                 />
+              </View>
+            ) : null}
+            {onQueryChange ? (
+              <View style={styles.filter}>
+                <Chip
+                  small
+                  toggle
+                  active={unreadOnly}
+                  accessibilityLabel={t('threads.filters.unread')}
+                  onPress={() => {
+                    selection.clear();
+                    onQueryChange(unreadOnly ? withoutUnreadOperator(query) : withUnreadOperator(query));
+                  }}
+                >
+                  {t('threads.filters.unread')}
+                </Chip>
               </View>
             ) : null}
             {threads.length > 0 || selecting ? (
@@ -243,7 +263,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
           </View>
         }
         ListEmptyComponent={
-          deferredQuery.trim().length > 1 && !results.isFetching ? (
+          searchTerms.length > 1 && !results.isFetching ? (
             <EmptyState icon={<Search />} title={t('search.noResults')} description={t('search.localOnly')} />
           ) : null
         }
@@ -268,7 +288,9 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
 
 const styles = StyleSheet.create({
   header: { paddingTop: 8 },
-  scope: { paddingHorizontal: 16, paddingBottom: 16 },
+  scope: { paddingHorizontal: 16, paddingBottom: 8 },
+  scopeOnly: { paddingBottom: 16 },
+  filter: { paddingHorizontal: 16, paddingBottom: 16 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: 16, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   sectionTitle: { flex: 1, fontSize: 15 },
   sectionButton: { minHeight: 0, paddingVertical: 0, paddingHorizontal: 0 },

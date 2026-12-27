@@ -89,6 +89,12 @@ describe('core hooks', () => {
     expect(result.current.data).toBeUndefined();
   });
 
+  it('passes a typed unread operator to the store unchanged', async () => {
+    const { result } = renderHook(() => useSearch('atlas is:unread'), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(core.search).toHaveBeenLastCalledWith('atlas is:unread', 100, []);
+  });
+
   it('searches only the mailboxes asked for', async () => {
     const { result } = renderHook(() => useSearch('atlas', ['mailbox-inbox']), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));

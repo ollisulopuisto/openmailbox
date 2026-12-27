@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useTheme } from 'expo-router';
@@ -16,6 +16,10 @@ export default function SearchScreen() {
   const { query: initialQuery = '' } = useLocalSearchParams<{ query?: string }>();
   const [query, setQuery] = useState(initialQuery);
   const searchBar = useRef<SearchBarCommands>(null);
+  const applyQuery = useCallback((text: string) => {
+    setQuery(text);
+    searchBar.current?.setText(text);
+  }, []);
 
   useEffect(() => {
     if (!initialQuery) return;
@@ -26,7 +30,7 @@ export default function SearchScreen() {
   if (NATIVE_CHROME) {
     return (
       <ViewContainer>
-        <SearchResults query={query} />
+        <SearchResults query={query} onQueryChange={applyQuery} />
         <Stack.Screen
           options={{ headerShown: true, title: t('search.title'), ...translucentHeader(colors.background), headerBackButtonDisplayMode: 'minimal' }}
         />
@@ -57,7 +61,7 @@ export default function SearchScreen() {
             accessibilityLabel={t('search.placeholder')}
           />
         </View>
-        <SearchResults query={query} />
+        <SearchResults query={query} onQueryChange={applyQuery} />
       </SafeAreaView>
     </ViewContainer>
   );

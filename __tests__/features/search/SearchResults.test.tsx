@@ -131,6 +131,44 @@ describe('SearchResults', () => {
     expect(screen.queryByText(i18n.t('threads.categorize'))).toBeNull();
   });
 
+  it('adds the unread operator to the query text when the chip is pressed', async () => {
+    const onQueryChange = jest.fn();
+    renderWithProviders(<SearchResults query="atlas" onQueryChange={onQueryChange} />);
+    await screen.findByText('Claire Dubois');
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(false);
+
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
+
+    expect(onQueryChange).toHaveBeenLastCalledWith('atlas is:unread');
+  });
+
+  it('reads the chip from a typed operator and clears it when pressed', async () => {
+    const onQueryChange = jest.fn();
+    renderWithProviders(<SearchResults query="atlas is:unread" onQueryChange={onQueryChange} />);
+    await screen.findByText('Claire Dubois');
+    expect(core.search).toHaveBeenLastCalledWith('atlas is:unread', expect.any(Number), []);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(true);
+
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
+
+    expect(onQueryChange).toHaveBeenLastCalledWith('atlas');
+  });
+
+  it('hides the unread chip when no query setter is given', async () => {
+    renderWithProviders(<SearchResults query="atlas" />);
+    await screen.findByText('Claire Dubois');
+
+    expect(screen.queryByRole('switch', { name: 'Unread' })).toBeNull();
+  });
+
+  it('does not show no results when the query only asks for unread', async () => {
+    core.search.mockResolvedValue([]);
+    renderWithProviders(<SearchResults query="is:unread" onQueryChange={jest.fn()} />);
+
+    await waitFor(() => expect(core.search).toHaveBeenLastCalledWith('is:unread', expect.any(Number), []));
+    expect(screen.queryByText('No Results')).toBeNull();
+  });
+
   it('clears the selection when the search scope changes', async () => {
     renderWithProviders(<SearchResults query="atlas" currentMailboxIds={['mailbox-inbox']} />);
     await screen.findByText('Claire Dubois');

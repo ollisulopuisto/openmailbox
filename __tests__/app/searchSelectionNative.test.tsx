@@ -13,11 +13,13 @@ import { core, makeAccount, makeEmail, makeMailbox, makeThread, NOW } from '../h
 import { renderWithProviders } from '../helpers/render';
 
 interface SearchBarProps {
+  ref?: React.Ref<{ setText: (text: string) => void }>;
   onFocus: () => void;
   onChangeText: (event: { nativeEvent: { text: string } }) => void;
 }
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+const mockSetText = jest.fn();
 const mockSearchBars: SearchBarProps[] = [];
 const mockSearchBarLife = { mounts: 0, unmounts: 0 };
 jest.mock('@/ui/nativeChrome', () => ({ NATIVE_CHROME: true, LIQUID_GLASS: false, translucentHeader: () => ({}) }));
@@ -32,7 +34,9 @@ jest.mock('expo-router', () => {
       Toolbar: () => null,
       SearchBar: (props: SearchBarProps) => {
         mockSearchBars.push(props);
-        jest.requireActual('react').useEffect(() => {
+        const react = jest.requireActual('react');
+        react.useImperativeHandle(props.ref, () => ({ setText: mockSetText }), []);
+        react.useEffect(() => {
           mockSearchBarLife.mounts += 1;
           return () => {
             mockSearchBarLife.unmounts += 1;
@@ -134,5 +138,36 @@ describe('selecting search results on iOS', () => {
     expect(core.moveEmails.mock.calls.map(([emailIds, fromMailboxId]) => [emailIds, fromMailboxId])).toEqual([[['email-9'], 'mailbox-inbox']]);
     expect(core.moveThread).not.toHaveBeenCalled();
     expect(screen.getByText('Devis signé')).toBeOnTheScreen();
+  });
+
+  it('toggles the unread filter and syncs the search bar on the mailbox screen', async () => {
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    search('claire');
+    await screen.findByText('Relance facture');
+
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
+
+    expect(mockSetText).toHaveBeenLastCalledWith('claire is:unread');
+    expect(core.search).toHaveBeenLastCalledWith('claire is:unread', expect.any(Number), []);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(true);
+
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
+
+    expect(mockSetText).toHaveBeenLastCalledWith('claire');
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(false);
+    expect(core.search.mock.calls.map(([query]) => query)).toEqual(['claire', 'claire is:unread']);
+  });
+
+  it('toggles the unread filter and syncs the search bar on the mailboxes screen', async () => {
+    renderWithProviders(<MailboxesScreen />);
+    search('claire');
+    await screen.findByText('Relance facture');
+
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
+
+    expect(mockSetText).toHaveBeenLastCalledWith('claire is:unread');
+    expect(core.search).toHaveBeenLastCalledWith('claire is:unread', expect.any(Number), []);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(true);
   });
 });

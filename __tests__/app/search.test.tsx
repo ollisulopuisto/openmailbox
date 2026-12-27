@@ -1,5 +1,5 @@
-import { Alert } from 'react-native';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Alert, Modal } from 'react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Destination, Keyword, MailboxRole } from '@openmailbox/mail-core';
 
@@ -151,7 +151,12 @@ describe('search screen', () => {
       fireEvent.press(screen.getByText('Devis signé'));
 
       fireEvent.press(screen.getByRole('button', { name: 'Mark' }));
-      await act(async () => fireEvent.press(await screen.findByText(label)));
+      const sheet = await waitFor(() => {
+        const visible = screen.UNSAFE_getAllByType(Modal).find((modal) => modal.props.visible);
+        expect(visible).toBeTruthy();
+        return visible!;
+      });
+      await act(async () => fireEvent.press(within(sheet).getByText(label)));
 
       expect(core.setKeywords.mock.calls).toEqual([[['email-7'], add, remove]]);
     });
