@@ -63,6 +63,22 @@ describe('thread list', () => {
     expect(screen.getByText('Lancement du projet Atlas')).toBeOnTheScreen();
   });
 
+  it('shows only the default account in the unified inbox when the setting asks for it', async () => {
+    queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
+    useSettingsStore.setState({ inboxOnlyDefaultAccount: true, defaultAccountId: 'account-2' });
+    renderWithProviders(<MailboxScreen />);
+    await waitFor(() => expect(core.listThreads.mock.calls.find((call) => call[4] === 50)).toBeDefined());
+    expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual(['account-2']);
+  });
+
+  it('leaves every account in the unified inbox when the setting is off', async () => {
+    queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
+    useSettingsStore.setState({ inboxOnlyDefaultAccount: false, defaultAccountId: 'account-2' });
+    renderWithProviders(<MailboxScreen />);
+    await waitFor(() => expect(core.listThreads.mock.calls.find((call) => call[4] === 50)).toBeDefined());
+    expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual([]);
+  });
+
   it('counts the unread mail of the folders shown in All Inboxes', async () => {
     queryClient.setQueryData(queryKeys.mailboxes, [
       makeMailbox({ unreadCount: 1 }),
