@@ -27,6 +27,13 @@ jest.mock('expo-intent-launcher', () => ({
 }));
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useRouter: () => mockRouter, useLocalSearchParams: () => ({ id: 'account-1' }), router: { back: () => mockRouter.back(), replace: (href: string) => mockRouter.replace(href), canGoBack: () => true } }));
 
+async function selectOption(name: string) {
+  const options = (await screen.findAllByRole('button', { name })).filter(
+    (element) => element.props.accessibilityState && 'selected' in element.props.accessibilityState,
+  );
+  return options[options.length - 1];
+}
+
 describe('settings', () => {
   beforeAll(() => i18n.changeLanguage('en'));
 
@@ -143,16 +150,24 @@ describe('settings', () => {
   });
 
   it('lets each swipe direction run a chosen action', async () => {
-    useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read' });
+    useSettingsStore.setState({ swipeLeft: 'archive', swipeRight: 'read', readerSwipe: 'delete' });
     renderWithProviders(<ReadingSettingsScreen />);
     expect(screen.getByText('Archive')).toBeOnTheScreen();
     expect(screen.getByText('Read / Unread')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Swipe Left' }));
-    fireEvent.press(await screen.findByText('Delete'));
-    expect(useSettingsStore.getState().swipeLeft).toBe('delete');
+    fireEvent.press(await screen.findByText('Flag'));
+    expect(useSettingsStore.getState().swipeLeft).toBe('flag');
     fireEvent.press(screen.getByRole('button', { name: 'Swipe Right' }));
     fireEvent.press(await screen.findByText('None'));
     expect(useSettingsStore.getState().swipeRight).toBe('none');
+  });
+
+  it('lets the swipe inside a message archive instead of delete', async () => {
+    useSettingsStore.setState({ readerSwipe: 'delete' });
+    renderWithProviders(<ReadingSettingsScreen />);
+    fireEvent.press(screen.getByRole('button', { name: 'Swipe in a message' }));
+    fireEvent.press(await selectOption('Archive'));
+    expect(useSettingsStore.getState().readerSwipe).toBe('archive');
   });
 
   it('lets the message list preview be set to one line', async () => {
