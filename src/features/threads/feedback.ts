@@ -4,7 +4,7 @@ import type { FeedbackFamily, Theme } from '@/theme';
 
 import type { ThreadActionId } from './threadActions';
 
-export const STRIP_HOLD_MS = 540;
+export const STRIP_HOLD_MS = 300;
 export const STRIP_FINAL_HOLD_MS = 900;
 export const STRIP_WIPE_MS = 280;
 export const COLLAPSE_DURATION_MS = 200;
