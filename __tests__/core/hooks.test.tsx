@@ -89,8 +89,8 @@ describe('core hooks', () => {
     expect(result.current.data).toBeUndefined();
   });
 
-  it('asks for unread messages only when the unread filter is on', async () => {
-    const { result } = renderHook(() => useSearch('atlas', [], true), { wrapper });
+  it('passes a typed unread operator to the store unchanged', async () => {
+    const { result } = renderHook(() => useSearch('atlas is:unread'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(core.search).toHaveBeenLastCalledWith('atlas is:unread', 100, []);
   });
