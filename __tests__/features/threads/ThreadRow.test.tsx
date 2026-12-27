@@ -45,4 +45,13 @@ describe('ThreadRow unread emphasis', () => {
     expect(dateStyle.fontWeight).toBe('400');
     expect(dateStyle.color).toBe(lightTheme.colors.textSecondary);
   });
+
+  it('shows the account as a vertical edge bar instead of a dot', () => {
+    renderWithProviders(<ThreadRow thread={makeThread()} surface={surface} accountAccent="#af52de" onOpen={() => {}} />);
+    const bar = StyleSheet.flatten(screen.getByTestId('account-indicator').props.style);
+    expect(bar).toMatchObject({ position: 'absolute', left: 0, width: 3, backgroundColor: '#af52de' });
+    screen.unmount();
+    renderWithProviders(<ThreadRow thread={makeThread()} surface={surface} onOpen={() => {}} />);
+    expect(screen.queryByTestId('account-indicator')).toBeNull();
+  });
 });
