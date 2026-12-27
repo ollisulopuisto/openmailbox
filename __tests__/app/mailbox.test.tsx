@@ -71,6 +71,17 @@ describe('thread list', () => {
     expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual(['account-2']);
   });
 
+  it('counts only the default account in the header when the inbox is narrowed', async () => {
+    queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ unreadCount: 1, inUnified: true }),
+      makeMailbox({ id: 'mailbox-inbox-2', accountId: 'account-2', unreadCount: 2, inUnified: true }),
+    ]);
+    useSettingsStore.setState({ inboxOnlyDefaultAccount: true, defaultAccountId: 'account-2' });
+    renderWithProviders(<MailboxScreen />);
+    expect(await screen.findByText(/bob@example\.com · 2 unread/)).toBeOnTheScreen();
+  });
+
   it('leaves every account in the unified inbox when the setting is off', async () => {
     queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
     useSettingsStore.setState({ inboxOnlyDefaultAccount: false, defaultAccountId: 'account-2' });
