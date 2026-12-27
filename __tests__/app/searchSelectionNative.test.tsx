@@ -146,16 +146,16 @@ describe('selecting search results on iOS', () => {
     search('claire');
     await screen.findByText('Relance facture');
 
-    fireEvent.press(screen.getByRole('button', { name: 'Unread' }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
 
     expect(mockSetText).toHaveBeenLastCalledWith('claire is:unread');
     expect(core.search).toHaveBeenLastCalledWith('claire is:unread', expect.any(Number), []);
-    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(true);
 
-    fireEvent.press(screen.getByRole('button', { name: 'Unread' }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
 
     expect(mockSetText).toHaveBeenLastCalledWith('claire');
-    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.selected).toBe(false);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(false);
     expect(core.search.mock.calls.map(([query]) => query)).toEqual(['claire', 'claire is:unread']);
   });
 
@@ -164,10 +164,10 @@ describe('selecting search results on iOS', () => {
     search('claire');
     await screen.findByText('Relance facture');
 
-    fireEvent.press(screen.getByRole('button', { name: 'Unread' }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
 
     expect(mockSetText).toHaveBeenLastCalledWith('claire is:unread');
     expect(core.search).toHaveBeenLastCalledWith('claire is:unread', expect.any(Number), []);
-    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(true);
   });
 });

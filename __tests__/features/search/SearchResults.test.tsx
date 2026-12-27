@@ -135,9 +135,9 @@ describe('SearchResults', () => {
     const onQueryChange = jest.fn();
     renderWithProviders(<SearchResults query="atlas" onQueryChange={onQueryChange} />);
     await screen.findByText('Claire Dubois');
-    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.selected).toBe(false);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(false);
 
-    fireEvent.press(screen.getByRole('button', { name: 'Unread' }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
 
     expect(onQueryChange).toHaveBeenLastCalledWith('atlas is:unread');
   });
@@ -147,9 +147,9 @@ describe('SearchResults', () => {
     renderWithProviders(<SearchResults query="atlas is:unread" onQueryChange={onQueryChange} />);
     await screen.findByText('Claire Dubois');
     expect(core.search).toHaveBeenLastCalledWith('atlas is:unread', expect.any(Number), []);
-    expect(screen.getByRole('button', { name: 'Unread' }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Unread' }).props.accessibilityState.checked).toBe(true);
 
-    fireEvent.press(screen.getByRole('button', { name: 'Unread' }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Unread' }));
 
     expect(onQueryChange).toHaveBeenLastCalledWith('atlas');
   });
@@ -158,7 +158,7 @@ describe('SearchResults', () => {
     renderWithProviders(<SearchResults query="atlas" />);
     await screen.findByText('Claire Dubois');
 
-    expect(screen.queryByRole('button', { name: 'Unread' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Unread' })).toBeNull();
   });
 
   it('does not show no results when the query only asks for unread', async () => {
