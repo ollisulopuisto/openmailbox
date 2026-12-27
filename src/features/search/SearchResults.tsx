@@ -25,6 +25,7 @@ import { SegmentedPicker } from '@/ui/SegmentedPicker';
 import { displayName } from '@/utils/addresses';
 import { formatListDate } from '@/utils/dates';
 import { highlightParts, snippetAround } from '@/utils/highlight';
+import { hasUnreadOperator, withUnreadOperator, withoutUnreadOperator } from './unreadOperator';
 
 type Scope = 'all' | 'current';
 
@@ -133,16 +134,17 @@ function SearchResultRow({
 interface SearchResultsProps {
   query: string;
   currentMailboxIds?: string[];
+  onQueryChange?: (query: string) => void;
 }
 
-export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) {
+export function SearchResults({ query, currentMailboxIds, onQueryChange }: SearchResultsProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const { colors } = useTheme();
   const [scope, setScope] = useState<Scope>('all');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const unreadOnly = hasUnreadOperator(query);
   const deferredQuery = useDeferredValue(query);
-  const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined, unreadOnly);
+  const results = useSearch(deferredQuery, scope === 'current' && currentMailboxIds ? currentMailboxIds : undefined);
   const departed = useDepartedHitsStore((state) => state.emailIds);
   useEffect(() => () => useDepartedHitsStore.getState().forget(), [deferredQuery]);
   const threads = useMemo(
@@ -222,7 +224,7 @@ export function SearchResults({ query, currentMailboxIds }: SearchResultsProps) 
                 accessibilityLabel={t('threads.filters.unread')}
                 onPress={() => {
                   selection.clear();
-                  setUnreadOnly((current) => !current);
+                  onQueryChange?.(unreadOnly ? withoutUnreadOperator(query) : withUnreadOperator(query));
                 }}
               >
                 {t('threads.filters.unread')}
