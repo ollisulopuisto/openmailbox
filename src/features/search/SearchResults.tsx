@@ -222,6 +222,7 @@ export function SearchResults({ query, currentMailboxIds, onQueryChange }: Searc
               <View style={styles.filter}>
                 <Chip
                   small
+                  toggle
                   active={unreadOnly}
                   accessibilityLabel={t('threads.filters.unread')}
                   onPress={() => {

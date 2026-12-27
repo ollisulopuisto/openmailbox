@@ -13,21 +13,24 @@ interface ChipProps {
   rounded?: boolean;
   small?: boolean;
   activeColor?: string;
+  // A chip that switches a filter on and off reads as a switch, not a button.
+  toggle?: boolean;
   accessibilityLabel?: string;
   children?: React.ReactNode;
 }
 
 function Chip({
-  active = false, onPress, icon, disabled = false, fullWidth = false, rounded = false, small = false, activeColor, accessibilityLabel, children,
+  active = false, onPress, icon, disabled = false, fullWidth = false, rounded = false, small = false, activeColor, toggle = false,
+  accessibilityLabel, children,
 }: ChipProps) {
   const { colors, radius } = useTheme();
   const activeBg = activeColor ?? colors.chipActive;
 
   return (
     <AnimatedPressable
-      accessibilityRole="button"
+      accessibilityRole={toggle ? 'switch' : 'button'}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected: active }}
+      accessibilityState={toggle ? { checked: active, disabled } : { selected: active }}
       onPress={onPress}
       disabled={disabled}
       animated={!disabled}
