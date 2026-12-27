@@ -250,6 +250,11 @@ export default function ThreadScreen() {
         return setMessageKeywords([email.id], [], [Keyword.Flagged]);
       case 'delete':
         return deleteMessage(email, slideAway);
+      case 'archive':
+        if (!thread) return undefined;
+        return Promise.resolve(threadActions.run('archive', thread)).then((done) => {
+          if (done !== false) leave();
+        });
     }
   };
   const latestMessageAction = useRef(runMessageAction);
