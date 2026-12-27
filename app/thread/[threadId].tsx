@@ -376,7 +376,6 @@ export default function ThreadScreen() {
             </Stack.Toolbar.Menu>
           </Stack.Toolbar>
           <Stack.Toolbar placement="bottom">
-            <Stack.Toolbar.Button icon="trash" accessibilityLabel={t('threads.delete')} disabled={!thread} onPress={() => thread && onAction('delete', thread)} />
             <Stack.Toolbar.Button icon="folder" accessibilityLabel={t('threads.move')} disabled={!thread} onPress={() => thread && setMoving(thread)} />
             <Stack.Toolbar.Menu icon="arrowshape.turn.up.left" accessibilityLabel={t('compose.reply')} disabled={!latest}>
               {REPLY_MENU.filter((action) => actions.includes(action) || (!thread && COMPOSE_ACTIONS.includes(action))).map((action) => (
@@ -390,6 +389,14 @@ export default function ThreadScreen() {
               icon="square.and.pencil"
               accessibilityLabel={t('compose.newMessage')}
               onPress={() => router.push({ pathname: '/compose', params: latest ? { accountId: latest.accountId } : {} })}
+            />
+            {/* Delete sits on the right in the message view as it does in the selection view, rather than moving sides between the two. */}
+            <Stack.Toolbar.Button
+              icon="trash"
+              accessibilityLabel={t('threads.delete')}
+              tintColor={colors.danger}
+              disabled={!thread}
+              onPress={() => thread && onAction('delete', thread)}
             />
           </Stack.Toolbar>
         </>
