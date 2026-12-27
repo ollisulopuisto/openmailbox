@@ -390,7 +390,6 @@ export default function ThreadScreen() {
               accessibilityLabel={t('compose.newMessage')}
               onPress={() => router.push({ pathname: '/compose', params: latest ? { accountId: latest.accountId } : {} })}
             />
-            {/* Delete sits on the right in the message view as it does in the selection view, rather than moving sides between the two. */}
             <Stack.Toolbar.Button
               icon="trash"
               accessibilityLabel={t('threads.delete')}
