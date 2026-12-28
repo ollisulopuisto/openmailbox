@@ -141,4 +141,14 @@ describe('settings store', () => {
     expect(JSON.parse(storage.getString('settings-store') ?? '{}').state.readerSwipe).toBe('archive');
     useSettingsStore.setState({ readerSwipe: 'delete' });
   });
+
+  it('remembers the send later helper after a restart', async () => {
+    useSettingsStore.getState().setSendLaterHelperUrl('https://helper.example.ts.net');
+    const saved = storage.getString('settings-store') ?? '';
+    useSettingsStore.getState().setSendLaterHelperUrl(null);
+    storage.set('settings-store', saved);
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().sendLaterHelperUrl).toBe('https://helper.example.ts.net');
+    useSettingsStore.getState().setSendLaterHelperUrl(null);
+  });
 });
