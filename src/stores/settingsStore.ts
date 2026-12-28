@@ -270,6 +270,7 @@ export const useSettingsStore = create<SettingsState>()(
         swipeLeft,
         swipeRight,
         readerSwipe,
+        sendLaterHelperUrl,
       }) => ({
         themePreference,
         language,
@@ -302,6 +303,7 @@ export const useSettingsStore = create<SettingsState>()(
         swipeLeft,
         swipeRight,
         readerSwipe,
+        sendLaterHelperUrl,
       }),
     },
   ),
