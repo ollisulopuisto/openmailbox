@@ -1,3 +1,4 @@
+import { mailCore } from '@/core/mailCore';
 import { deleteSecret, readSecret, saveSecret } from '@/core/secrets';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -43,6 +44,8 @@ export class HelperError extends Error {
 }
 
 export class HelperTooOld extends Error {}
+
+export class HelperInUse extends Error {}
 
 export function normalizeHelperUrl(input: string): string | null {
   const text = input.trim();
@@ -90,7 +93,13 @@ export async function helperSenders(connection: HelperConnection): Promise<Helpe
   }
 }
 
+async function requireFreeToConnect(url: string): Promise<void> {
+  const current = useSettingsStore.getState().sendLaterHelperUrl;
+  if (current !== null && current !== url && (await mailCore().scheduledSends()).length > 0) throw new HelperInUse();
+}
+
 export async function connectHelper(connection: HelperConnection): Promise<HelperSender[]> {
+  await requireFreeToConnect(connection.url);
   const senders = await helperSenders(connection);
   await saveSecret(HELPER_SECRET_ID, connection.token);
   useSettingsStore.getState().setSendLaterHelperUrl(connection.url);

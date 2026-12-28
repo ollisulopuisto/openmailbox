@@ -1,7 +1,7 @@
 import type { Draft } from '@openmailbox/mail-core';
 
 import { mailCore } from '@/core/mailCore';
-import { connectHelper, disconnectHelper, HelperError, HelperTooOld, normalizeHelperUrl } from '@/features/sendLater/helperClient';
+import { connectHelper, disconnectHelper, HelperError, HelperInUse, HelperTooOld, normalizeHelperUrl } from '@/features/sendLater/helperClient';
 import {
   DeliveryStarted,
   loadScheduled,
@@ -56,9 +56,16 @@ describe('send later', () => {
   });
 
   it('keeps the previous connection when a new one fails', async () => {
+    core.scheduledSends.mockResolvedValue([]);
     answers['GET /senders'] = { status: 401 };
     await expect(connectHelper({ url: 'https://other.example.com', token: 'wrong' })).rejects.toBeInstanceOf(HelperError);
     expect(useSettingsStore.getState().sendLaterHelperUrl).toBe(URL_BASE);
+  });
+
+  it('does not switch helpers while messages wait on the current one', async () => {
+    await expect(connectHelper({ url: 'https://other.example.com', token: 'new' })).rejects.toBeInstanceOf(HelperInUse);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(connectHelper({ url: URL_BASE, token: 'renewed' })).resolves.toEqual(SENDERS.items);
   });
 
   it('says when the helper predates the sender list', async () => {

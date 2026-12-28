@@ -6,6 +6,7 @@ import { queryClient, queryKeys } from '@/core/queryClient';
 
 import {
   HelperError,
+  HelperInUse,
   HelperTooOld,
   helperCancel,
   helperJob,
@@ -142,6 +143,7 @@ export async function returnToDrafts({ send, state }: ScheduledItem): Promise<vo
 
 export function describeSendLaterError(error: unknown, t: TFunction): string {
   if (error instanceof SenderNotOnHelper) return t('sendLater.errorSender', { email: error.address });
+  if (error instanceof HelperInUse) return t('sendLater.disconnectBlocked');
   if (error instanceof HelperTooOld) return t('sendLater.errorTooOld');
   if (error instanceof TimePassed) return t('sendLater.errorTimePassed');
   if (error instanceof DeliveryStarted) return t('sendLater.errorStarted');
