@@ -13,6 +13,8 @@ export interface UndoEntry {
 
 interface UndoState {
   entry: UndoEntry | null;
+  /** The entry the person actually undid, so a caller finishing later can tell that from a slot that moved on. */
+  lastUndone: UndoEntry | null;
   show: (entry: UndoEntry) => void;
   undo: () => Promise<void>;
   dismiss: () => void;
@@ -22,9 +24,10 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 export const useUndoStore = create<UndoState>()((set, get) => ({
   entry: null,
+  lastUndone: null,
   show: (entry) => {
     clearTimeout(timer);
-    set({ entry });
+    set({ entry, lastUndone: null });
     timer = setTimeout(() => {
       if (get().entry === entry) set({ entry: null });
     }, UNDO_VISIBLE_MS);
@@ -33,7 +36,7 @@ export const useUndoStore = create<UndoState>()((set, get) => ({
     const { entry } = get();
     if (!entry) return;
     clearTimeout(timer);
-    set({ entry: null });
+    set({ entry: null, lastUndone: entry });
     useDepartedHitsStore.getState().restore(entry.moves.flatMap(({ relocation }) => relocation.emailIds));
     await Promise.all(
       entry.moves.map(({ relocation, sourceMailboxId }) =>

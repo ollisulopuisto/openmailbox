@@ -66,7 +66,8 @@ export async function moveWithUndo(
   }
   if (afterFeedback) {
     await afterFeedback();
-    if (shownEntry === null || useUndoStore.getState().entry === shownEntry) hideFromLists(threads);
+    const undone = shownEntry !== null && useUndoStore.getState().lastUndone === shownEntry;
+    if (!undone) hideFromLists(threads);
   }
 }
 
