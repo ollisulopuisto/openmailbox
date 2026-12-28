@@ -142,13 +142,17 @@ describe('settings store', () => {
     useSettingsStore.setState({ readerSwipe: 'delete' });
   });
 
-  it('remembers the send later helper after a restart', async () => {
+  it('remembers the send later helper and the problems already told after a restart', async () => {
     useSettingsStore.getState().setSendLaterHelperUrl('https://helper.example.ts.net');
+    useSettingsStore.getState().setNotifiedSendProblems(['job-1']);
     const saved = storage.getString('settings-store') ?? '';
     useSettingsStore.getState().setSendLaterHelperUrl(null);
+    useSettingsStore.getState().setNotifiedSendProblems([]);
     storage.set('settings-store', saved);
     await useSettingsStore.persist.rehydrate();
     expect(useSettingsStore.getState().sendLaterHelperUrl).toBe('https://helper.example.ts.net');
+    expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-1']);
+    useSettingsStore.getState().setNotifiedSendProblems([]);
     useSettingsStore.getState().setSendLaterHelperUrl(null);
   });
 });

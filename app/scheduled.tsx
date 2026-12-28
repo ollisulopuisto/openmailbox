@@ -1,19 +1,21 @@
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
-import { useFocusEffect, useTheme } from 'expo-router';
+import { useFocusEffect, useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, FilePenLine, RotateCw } from 'lucide-react-native';
+import { CalendarClock, Clock, FilePenLine, RotateCw } from 'lucide-react-native';
 
 import { queryKeys } from '@/core/queryClient';
 import {
+  changeTime,
   describeSendLaterError,
   loadScheduled,
   refreshScheduled,
   retryScheduled,
   returnToDrafts,
-  type ScheduledItem,
 } from '@/features/sendLater/sendLater';
+import type { ScheduledItem } from '@/features/sendLater/scheduledItem';
+import { useScheduleTarget } from '@/features/sendLater/scheduleTarget';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { EmptyState, FormSection, ListRow } from '@/ui/components';
 import { displayName } from '@/utils/addresses';
@@ -22,6 +24,7 @@ import { formatReminderTime } from '@/utils/dates';
 export default function ScheduledScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const router = useRouter();
   const scheduled = useQuery({ queryKey: queryKeys.scheduledSends, queryFn: loadScheduled });
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -40,6 +43,10 @@ export default function ScheduledScreen() {
     } finally {
       setBusy(null);
     }
+  };
+  const pickTime = (item: ScheduledItem) => {
+    useScheduleTarget.setState({ onPick: (at) => void run(item, () => changeTime(item, at)) });
+    router.push('/schedule');
   };
   const restore = (item: ScheduledItem) => {
     if (item.state !== 'uncertain') return void run(item, () => returnToDrafts(item));
@@ -79,6 +86,15 @@ export default function ScheduledScreen() {
               chevron={false}
               disabled={busy !== null}
               onPress={() => void run(item, () => retryScheduled(item.send))}
+            />
+          ) : null}
+          {item.state === 'scheduled' || item.state === 'missing' ? (
+            <ListRow
+              title={t('sendLater.changeTime')}
+              leading={<Clock size={22} color={colors.primary} />}
+              chevron={false}
+              disabled={busy !== null}
+              onPress={() => pickTime(item)}
             />
           ) : null}
           {item.state === 'sending' || item.state === 'uploading' ? null : (

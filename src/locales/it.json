@@ -394,6 +394,8 @@
     "pair": "Connetti",
     "errorCode": "Il codice è scaduto o è già stato usato. Creane uno nuovo in Postilaatikko.",
     "errorBusy": "Troppi tentativi. Attendi un minuto e riprova.",
+    "changeTime": "Cambia ora…",
+    "notSent": "Messaggio non inviato",
     "state": {
       "uploading": "Consegna all’assistente in corso.",
       "sending": "Invio in corso.",

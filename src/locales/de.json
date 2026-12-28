@@ -394,6 +394,8 @@
     "pair": "Verbinden",
     "errorCode": "Der Code ist abgelaufen oder wurde schon verwendet. Erstelle in Postilaatikko einen neuen.",
     "errorBusy": "Zu viele Versuche. Warte eine Minute und versuche es erneut.",
+    "changeTime": "Zeit ändern…",
+    "notSent": "Nachricht nicht gesendet",
     "state": {
       "uploading": "Wird an den Helfer übergeben.",
       "sending": "Wird gerade gesendet.",

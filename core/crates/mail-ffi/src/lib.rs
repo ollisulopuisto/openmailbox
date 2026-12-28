@@ -1444,6 +1444,11 @@ impl MailCore {
             .await
     }
 
+    pub async fn move_scheduled_send(&self, id: String, due_at: f64) -> CoreResult<()> {
+        self.blocking(move |engine| engine.move_scheduled_send(&id, due_at as i64))
+            .await
+    }
+
     pub async fn discard_scheduled_send(&self, id: String) -> CoreResult<()> {
         self.blocking(move |engine| engine.discard_scheduled_send(&id))
             .await

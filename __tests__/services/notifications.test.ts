@@ -117,6 +117,7 @@ describe('notifications', () => {
       params: { threadId: 'thread-1', mailboxId: 'mailbox-inbox' },
     });
     expect(notificationRoute({})).toBe('/mailbox/unified');
+    expect(notificationRoute({ screen: 'scheduled' })).toBe('/scheduled');
   });
 
   it('badges the icon with the unread mail of every inbox', async () => {

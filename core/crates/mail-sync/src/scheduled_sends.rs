@@ -62,6 +62,10 @@ impl Engine {
         self.drop_resumed_draft(&send.account_id, draft_email_id)
     }
 
+    pub fn move_scheduled_send(&self, id: &str, due_at: i64) -> Result<()> {
+        self.store.move_scheduled_send(id, due_at)
+    }
+
     pub fn discard_scheduled_send(&self, id: &str) -> Result<()> {
         self.store.delete_scheduled_send(id)
     }

@@ -394,6 +394,8 @@
     "pair": "Ligar",
     "errorCode": "O código expirou ou já foi usado. Crie um novo no Postilaatikko.",
     "errorBusy": "Demasiadas tentativas. Espere um minuto e tente de novo.",
+    "changeTime": "Alterar a hora…",
+    "notSent": "Mensagem não enviada",
     "state": {
       "uploading": "A ser entregue ao assistente.",
       "sending": "A ser enviada agora.",

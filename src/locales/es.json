@@ -394,6 +394,8 @@
     "pair": "Conectar",
     "errorCode": "El código ha caducado o ya se usó. Crea uno nuevo en Postilaatikko.",
     "errorBusy": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+    "changeTime": "Cambiar la hora…",
+    "notSent": "Mensaje no enviado",
     "state": {
       "uploading": "Entregándose al asistente.",
       "sending": "Enviándose ahora.",

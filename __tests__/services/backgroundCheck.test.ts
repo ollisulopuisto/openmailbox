@@ -1,10 +1,13 @@
 import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
+import { loadScheduled } from '@/features/sendLater/sendLater';
 import { runBackgroundCheck } from '@/services/backgroundCheck';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 import { core, makeMailbox, makeNewMessage } from '../helpers/fixtures';
+
+jest.mock('@/features/sendLater/sendLater', () => ({ loadScheduled: jest.fn(async () => []) }));
 
 function appIs(state: 'active' | 'background') {
   Object.defineProperty(AppState, 'currentState', { value: state, configurable: true, writable: true });
@@ -53,6 +56,13 @@ describe('background check', () => {
   it('reports a failed check instead of throwing', async () => {
     core.checkNewMail.mockRejectedValue(new Error('offline'));
     expect(await runBackgroundCheck()).toBe('failed');
+  });
+
+  it('checks the scheduled messages without letting them fail the mail check', async () => {
+    core.checkNewMail.mockResolvedValue([makeNewMessage()]);
+    (loadScheduled as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    expect(await runBackgroundCheck()).toBe('newData');
+    expect(loadScheduled).toHaveBeenCalledTimes(1);
   });
 
   it('reports when there was nothing new', async () => {

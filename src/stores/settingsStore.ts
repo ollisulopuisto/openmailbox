@@ -80,6 +80,7 @@ interface SettingsState {
   swipeRight: SwipeChoice;
   readerSwipe: ReaderSwipe;
   sendLaterHelperUrl: string | null;
+  notifiedSendProblems: string[];
   setThemePreference: (preference: ThemePreference) => void;
   setLanguage: (language: AppLanguage) => void;
   setTimeFormat: (timeFormat: TimeFormat) => void;
@@ -113,6 +114,7 @@ interface SettingsState {
   setSwipeRight: (choice: SwipeChoice) => void;
   setReaderSwipe: (choice: ReaderSwipe) => void;
   setSendLaterHelperUrl: (url: string | null) => void;
+  setNotifiedSendProblems: (ids: string[]) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -150,6 +152,7 @@ export const useSettingsStore = create<SettingsState>()(
       swipeRight: 'read',
       readerSwipe: 'delete',
       sendLaterHelperUrl: null,
+      notifiedSendProblems: [],
       setThemePreference: (themePreference) => set({ themePreference }),
       setLanguage: (language) => set({ language }),
       setTimeFormat: (timeFormat) => set({ timeFormat }),
@@ -171,6 +174,7 @@ export const useSettingsStore = create<SettingsState>()(
       setSwipeRight: (swipeRight) => set({ swipeRight }),
       setReaderSwipe: (readerSwipe) => set({ readerSwipe }),
       setSendLaterHelperUrl: (sendLaterHelperUrl) => set({ sendLaterHelperUrl }),
+      setNotifiedSendProblems: (notifiedSendProblems) => set({ notifiedSendProblems }),
       setInviteAnswer: (uid, sequence, partstat, at) =>
         set(({ inviteAnswers }) => ({ inviteAnswers: { ...inviteAnswers, [uid]: { sequence, partstat, at } } })),
       setInviteEvent: (uid, eventId) =>
@@ -271,6 +275,7 @@ export const useSettingsStore = create<SettingsState>()(
         swipeRight,
         readerSwipe,
         sendLaterHelperUrl,
+        notifiedSendProblems,
       }) => ({
         themePreference,
         language,
@@ -304,6 +309,7 @@ export const useSettingsStore = create<SettingsState>()(
         swipeRight,
         readerSwipe,
         sendLaterHelperUrl,
+        notifiedSendProblems,
       }),
     },
   ),

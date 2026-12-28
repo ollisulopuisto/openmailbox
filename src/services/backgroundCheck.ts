@@ -4,6 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 
 import { boot } from '@/core/boot';
 import { mailCore } from '@/core/mailCore';
+import { loadScheduled } from '@/features/sendLater/sendLater';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 import { dismissReadNotifications, inboxUnreadCount, notifyNewMessages, updateBadge } from './notifications';
@@ -15,7 +16,7 @@ const MINIMUM_INTERVAL_MINUTES = 15;
 export async function runBackgroundCheck(): Promise<'newData' | 'noData' | 'failed'> {
   try {
     await boot();
-    const messages = await mailCore().checkNewMail(CHECK_BUDGET_MS);
+    const [messages] = await Promise.all([mailCore().checkNewMail(CHECK_BUDGET_MS), loadScheduled().catch(() => [])]);
     const settings = useSettingsStore.getState();
     if (settings.notificationsEnabled && AppState.currentState !== 'active') await notifyNewMessages(messages, settings);
     await dismissReadNotifications();

@@ -115,6 +115,18 @@ impl Store {
         })
     }
 
+    pub fn move_scheduled_send(&self, id: &str, due_at: i64) -> Result<()> {
+        self.write(|transaction| {
+            let moved = transaction
+                .execute(
+                    "UPDATE scheduled_send SET due_at = ?2 WHERE id = ?1",
+                    params![id, due_at],
+                )
+                .storage()?;
+            (moved == 1).then_some(()).ok_or_else(unknown)
+        })
+    }
+
     pub fn delete_scheduled_send(&self, id: &str) -> Result<()> {
         self.write(|transaction| {
             transaction

@@ -394,6 +394,8 @@
     "pair": "Connectar",
     "errorCode": "Lo còdi a expirat o es ja estat utilizat. Creatz-ne un novèl dins Postilaatikko.",
     "errorBusy": "Tròp d’ensages. Esperatz una minuta e tornatz ensajar.",
+    "changeTime": "Cambiar l’ora…",
+    "notSent": "Messatge pas mandat",
     "state": {
       "uploading": "Transmission a l’assistent.",
       "sending": "Es a se mandar.",

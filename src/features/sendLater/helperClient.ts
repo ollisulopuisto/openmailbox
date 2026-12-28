@@ -14,6 +14,7 @@ export type HelperJobState = 'queued' | 'retry' | 'sending' | 'sent' | 'cancelle
 export interface HelperJob {
   id: string;
   state: HelperJobState;
+  dueAt?: string;
 }
 
 export interface HelperSender {
@@ -170,6 +171,14 @@ export async function helperJob(connection: HelperConnection, id: string): Promi
     if (error instanceof HelperError && error.status === 404) return null;
     throw error;
   }
+}
+
+export function helperReschedule(connection: HelperConnection, id: string, at: Date): Promise<HelperJob> {
+  return request(connection, `/scheduled-sends/${id}/reschedule`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dueAt: at.toISOString() }),
+  });
 }
 
 export function helperCancel(connection: HelperConnection, id: string): Promise<HelperJob> {
