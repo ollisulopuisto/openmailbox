@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dimensions } from 'react-native';
 import Animated, { Easing, measure, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { executeOnUIRuntimeSync, scheduleOnRN } from 'react-native-worklets';
 
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -24,6 +24,7 @@ export function useRemoval(key: string) {
   const offset = useSharedValue(0);
   const height = useSharedValue(AUTO_HEIGHT);
   const wipe = useSharedValue(0);
+  const rowHeight = useSharedValue(0);
   const removing = useRef(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const collapseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -77,17 +78,20 @@ export function useRemoval(key: string) {
           setStrip(nextStrip);
           offset.value = 0;
           wipe.value = 0;
+          // measure() is a UI-runtime worklet: called from this JS thread it returns null, which would
+          // wipe a zero-height row. Take the height on the UI thread before the hold starts.
+          rowHeight.value = executeOnUIRuntimeSync(() => measure(ref)?.height ?? 0)();
           const holdMs = nextStrip.final ? STRIP_FINAL_HOLD_MS : STRIP_HOLD_MS;
           holdTimer.current = setTimeout(() => {
             holdTimer.current = undefined;
             if (!removing.current) return;
-            if (reduceMotion) {
+            if (reduceMotion || rowHeight.value <= 0) {
               setStrip(null);
               height.value = 0;
               finish();
               return;
             }
-            height.value = measure(ref)?.height ?? 0;
+            height.value = rowHeight.value;
             wipe.value = withTiming(1, { duration: STRIP_WIPE_MS, easing: WIPE_EASING });
             collapseTimer.current = setTimeout(() => {
               collapseTimer.current = undefined;
@@ -112,7 +116,7 @@ export function useRemoval(key: string) {
           height.value = withTiming(0, { duration: COLLAPSE_DURATION_MS }, () => scheduleOnRN(finish));
         });
       }),
-    [clearTimers, ref, offset, wipe, height, reduceMotion],
+    [clearTimers, ref, offset, wipe, height, rowHeight, reduceMotion],
   );
 
   return { ref, style, remove, restore, removing, strip, wipe };

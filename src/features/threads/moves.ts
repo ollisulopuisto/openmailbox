@@ -56,6 +56,9 @@ export async function moveWithUndo(
   const moves = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   const undoable = moves.filter(({ relocation }) => relocation.targetMailboxId && relocation.emailIds.length > 0);
   if (undoable.length > 0) useUndoStore.getState().show({ label, moves: undoable });
+  // The row leaves the list only when the animation ends, which is after the undo toast appears. If the
+  // person undid the move in the meantime, that trailing hide would take the restored thread away again.
+  const shownEntry = undoable.length > 0 ? useUndoStore.getState().entry : null;
   const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
   if (rejected) {
     showAgain(threads.filter((_thread, index) => results[index].status === 'rejected'));
@@ -63,7 +66,7 @@ export async function moveWithUndo(
   }
   if (afterFeedback) {
     await afterFeedback();
-    hideFromLists(threads);
+    if (shownEntry === null || useUndoStore.getState().entry === shownEntry) hideFromLists(threads);
   }
 }
 
