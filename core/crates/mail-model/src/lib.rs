@@ -322,6 +322,26 @@ pub struct ThreadSummary {
     pub snoozed: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduledSend {
+    pub id: String,
+    pub account_id: String,
+    pub subject: String,
+    pub recipients: Vec<Address>,
+    pub due_at: i64,
+    pub confirmed: bool,
+}
+
+#[derive(Clone)]
+pub struct ScheduledSendContent {
+    pub envelope_from: String,
+    pub envelope_recipients: Vec<String>,
+    pub raw: String,
+    pub draft_raw: String,
+    pub reply_email_id: Option<i64>,
+    pub draft_email_id: Option<i64>,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ThreadReminder {
     pub remind_at: Option<i64>,

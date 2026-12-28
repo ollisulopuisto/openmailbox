@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { boot } from '@/core/boot';
 import { mailCore } from '@/core/mailCore';
 import { surfaceReminders } from '@/features/reminders/reminders';
+import { refreshScheduled } from '@/features/sendLater/sendLater';
 import { setupOnlineManager } from '@/services/shared/network';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -29,6 +30,7 @@ export function useAppInitialization(): { isReady: boolean } {
       if (state === 'active') {
         mailCore().onForeground();
         surfaceReminders().catch(() => undefined);
+        refreshScheduled().catch(() => undefined);
       } else if (state === 'background') mailCore().onBackground();
     });
     return () => {

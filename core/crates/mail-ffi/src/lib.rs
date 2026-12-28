@@ -2,6 +2,7 @@
 
 mod certificates;
 
+use base64::Engine as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -229,6 +230,36 @@ pub struct ThreadSummary {
     pub remind_at: Option<f64>,
     pub reminded: bool,
     pub snoozed: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ScheduledSend {
+    pub id: String,
+    pub account_id: String,
+    pub subject: String,
+    pub recipients: Vec<Address>,
+    pub due_at: f64,
+    pub confirmed: bool,
+}
+
+impl From<mail_model::ScheduledSend> for ScheduledSend {
+    fn from(send: mail_model::ScheduledSend) -> ScheduledSend {
+        ScheduledSend {
+            id: send.id,
+            account_id: send.account_id,
+            subject: send.subject,
+            recipients: send.recipients.into_iter().map(Into::into).collect(),
+            due_at: send.due_at as f64,
+            confirmed: send.confirmed,
+        }
+    }
+}
+
+#[derive(Clone, uniffi::Record)]
+pub struct ScheduledSendPayload {
+    pub from: String,
+    pub recipients: Vec<String>,
+    pub message_base64: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -1377,6 +1408,55 @@ impl MailCore {
     pub async fn save_draft(&self, draft: Draft) -> CoreResult<()> {
         let draft = model_draft(draft)?;
         self.blocking(move |engine| engine.save_draft(draft)).await
+    }
+
+    pub async fn prepare_scheduled_send(
+        &self,
+        draft: Draft,
+        due_at: f64,
+    ) -> CoreResult<ScheduledSend> {
+        let draft = model_draft(draft)?;
+        let send = self
+            .blocking(move |engine| engine.prepare_scheduled_send(draft, due_at as i64))
+            .await?;
+        Ok(send.into())
+    }
+
+    pub async fn scheduled_sends(&self) -> CoreResult<Vec<ScheduledSend>> {
+        let sends = self.blocking(|engine| engine.scheduled_sends()).await?;
+        Ok(sends.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn scheduled_send_payload(&self, id: String) -> CoreResult<ScheduledSendPayload> {
+        self.blocking(move |engine| {
+            let content = engine.scheduled_send_content(&id)?;
+            Ok(ScheduledSendPayload {
+                from: content.envelope_from,
+                recipients: content.envelope_recipients,
+                message_base64: base64::engine::general_purpose::STANDARD.encode(content.raw),
+            })
+        })
+        .await
+    }
+
+    pub async fn confirm_scheduled_send(&self, id: String) -> CoreResult<()> {
+        self.blocking(move |engine| engine.confirm_scheduled_send(&id))
+            .await
+    }
+
+    pub async fn discard_scheduled_send(&self, id: String) -> CoreResult<()> {
+        self.blocking(move |engine| engine.discard_scheduled_send(&id))
+            .await
+    }
+
+    pub async fn restore_scheduled_send(&self, id: String) -> CoreResult<()> {
+        self.blocking(move |engine| engine.restore_scheduled_send(&id))
+            .await
+    }
+
+    pub async fn complete_scheduled_send(&self, id: String) -> CoreResult<()> {
+        self.blocking(move |engine| engine.complete_scheduled_send(&id))
+            .await
     }
 
     pub fn detect_language(&self, html: Option<String>, text: String) -> Option<String> {

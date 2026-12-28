@@ -2,6 +2,7 @@ mod certificates;
 mod credentials;
 mod events;
 mod operations;
+mod scheduled_sends;
 mod worker;
 
 use std::collections::HashMap;

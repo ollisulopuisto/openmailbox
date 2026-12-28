@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, InputAccessoryView, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useLocalSearchParams, useTheme } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { HStack, Host, Image, Menu, Picker, Text } from '@expo/ui/swift-ui';
 import { foregroundStyle, frame, lineLimit, tag } from '@expo/ui/swift-ui/modifiers';
-import { ArrowUp, ChevronDown, FolderOpen, Images, Paperclip, X } from 'lucide-react-native';
+import { ArrowUp, CalendarClock, ChevronDown, FolderOpen, Images, Paperclip, X } from 'lucide-react-native';
 import type { EnrichedTextInputInstance, OnLinkDetected } from 'react-native-enriched-html';
 import { Destination, type Draft } from '@openmailbox/mail-core';
 
@@ -33,6 +33,8 @@ import {
 } from '@/features/composer/prefill';
 import { replySender, sendersOf } from '@/features/composer/senders';
 import { readSharedContent } from '@/features/composer/shared';
+import { describeSendLaterError, scheduleSend } from '@/features/sendLater/sendLater';
+import { useScheduleTarget } from '@/features/sendLater/scheduleTarget';
 import { HtmlBody } from '@/features/reader/components/HtmlBody';
 import { INITIAL_EDITOR_STATE, sameState, type EditorState } from '@/features/signatures/FormatBar';
 import { FormatSheets, type FormatPanel } from '@/features/signatures/FormatSheets';
@@ -42,7 +44,7 @@ import { useUndoStore } from '@/stores/undoStore';
 import { ActionList, IconButton, Select, Sheet, Typography, ViewContainer } from '@/ui/components';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 import { formatAddressList, parseAddressList, type MailAddress } from '@/utils/addresses';
-import { formatFullDate } from '@/utils/dates';
+import { formatFullDate, formatReminderTime } from '@/utils/dates';
 import { goBack } from '@/utils/navigation';
 
 const snapshot = (...fields: string[]) => fields.map((field) => field.trim()).join('\u0000');
@@ -72,6 +74,8 @@ function FieldRow({ label, children }: { label: string; children: ReactNode }) {
 
 export default function ComposeScreen() {
   const params = useLocalSearchParams<ComposeParams>();
+  const router = useRouter();
+  const sendLaterEnabled = useSettingsStore((state) => state.sendLaterHelperUrl !== null);
   const mode: ComposeMode = params.mode ?? 'new';
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -380,6 +384,7 @@ export default function ComposeScreen() {
   };
 
   const close = async () => {
+    if (sending) return;
     const editedDraft =
       mode === 'draft' &&
       draftHtml.current !== null &&
@@ -395,17 +400,44 @@ export default function ComposeScreen() {
     ]);
   };
 
-  const send = async () => {
-    if (!accountId) return;
+  const sendableRecipients = () => {
     const { invalid, ...addresses } = recipients();
     if (invalid.length > 0) {
       Alert.alert(t('compose.invalidAddresses'), invalid.join(', '));
-      return;
+      return null;
     }
     if (addresses.to.length + addresses.cc.length + addresses.bcc.length === 0) {
       Alert.alert(t('compose.noRecipient'));
-      return;
+      return null;
     }
+    return addresses;
+  };
+
+  const sendAt = async (at: Date) => {
+    const addresses = sendableRecipients();
+    if (!accountId || !addresses || !sender) return;
+    setSending(true);
+    try {
+      const outcome = await scheduleSend(await message(accountId, addresses), sender.email, at);
+      goBack();
+      if (outcome === 'scheduled') showToast({ label: t('sendLater.scheduled', { when: formatReminderTime(at.getTime()) }), moves: [] });
+      else Alert.alert(t('sendLater.unconfirmedTitle'), t('sendLater.unconfirmedHint'));
+    } catch (error) {
+      setSending(false);
+      Alert.alert(t('sendLater.failed'), describeSendLaterError(error, t));
+    }
+  };
+
+  const sendLater = () => {
+    if (!sendableRecipients()) return;
+    useScheduleTarget.setState({ onPick: (at) => void sendAt(at) });
+    router.push('/schedule');
+  };
+
+  const send = async () => {
+    if (!accountId) return;
+    const addresses = sendableRecipients();
+    if (!addresses) return;
     setSending(true);
     try {
       await sendDraft(await message(accountId, addresses));
@@ -445,6 +477,18 @@ export default function ComposeScreen() {
               <IconButton round glass size={40} accessibilityLabel={t('compose.attach')} onPress={() => setAttachMenuVisible(true)}>
                 <Paperclip size={20} color={colors.text} />
               </IconButton>
+              {sendLaterEnabled ? (
+                <IconButton
+                  round
+                  glass
+                  size={40}
+                  accessibilityLabel={t('sendLater.title')}
+                  disabled={sending || forwarding || !prefilled || !hasRecipient}
+                  onPress={sendLater}
+                >
+                  <CalendarClock size={20} color={colors.text} />
+                </IconButton>
+              ) : null}
               <IconButton
                 round
                 size={40}
@@ -656,6 +700,13 @@ export default function ComposeScreen() {
                 {t('compose.attachFiles')}
               </Stack.Toolbar.MenuAction>
             </Stack.Toolbar.Menu>
+            <Stack.Toolbar.Button
+              icon="calendar.badge.clock"
+              accessibilityLabel={t('sendLater.title')}
+              hidden={!sendLaterEnabled}
+              disabled={sending || forwarding || !prefilled || !hasRecipient}
+              onPress={sendLater}
+            />
             <Stack.Toolbar.Button
               icon="arrow.up"
               variant="prominent"

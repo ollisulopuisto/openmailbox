@@ -79,6 +79,7 @@ interface SettingsState {
   swipeLeft: SwipeChoice;
   swipeRight: SwipeChoice;
   readerSwipe: ReaderSwipe;
+  sendLaterHelperUrl: string | null;
   setThemePreference: (preference: ThemePreference) => void;
   setLanguage: (language: AppLanguage) => void;
   setTimeFormat: (timeFormat: TimeFormat) => void;
@@ -111,6 +112,7 @@ interface SettingsState {
   setSwipeLeft: (choice: SwipeChoice) => void;
   setSwipeRight: (choice: SwipeChoice) => void;
   setReaderSwipe: (choice: ReaderSwipe) => void;
+  setSendLaterHelperUrl: (url: string | null) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -147,6 +149,7 @@ export const useSettingsStore = create<SettingsState>()(
       swipeLeft: 'archive',
       swipeRight: 'read',
       readerSwipe: 'delete',
+      sendLaterHelperUrl: null,
       setThemePreference: (themePreference) => set({ themePreference }),
       setLanguage: (language) => set({ language }),
       setTimeFormat: (timeFormat) => set({ timeFormat }),
@@ -167,6 +170,7 @@ export const useSettingsStore = create<SettingsState>()(
       setSwipeLeft: (swipeLeft) => set({ swipeLeft }),
       setSwipeRight: (swipeRight) => set({ swipeRight }),
       setReaderSwipe: (readerSwipe) => set({ readerSwipe }),
+      setSendLaterHelperUrl: (sendLaterHelperUrl) => set({ sendLaterHelperUrl }),
       setInviteAnswer: (uid, sequence, partstat, at) =>
         set(({ inviteAnswers }) => ({ inviteAnswers: { ...inviteAnswers, [uid]: { sequence, partstat, at } } })),
       setInviteEvent: (uid, eventId) =>
