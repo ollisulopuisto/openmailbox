@@ -60,6 +60,18 @@ export function normalizeHelperUrl(input: string): string | null {
   return match ? `https://${match[1].toLowerCase()}${match[2] ?? ''}` : null;
 }
 
+export interface PairingLink {
+  helper?: string;
+  code?: string;
+}
+
+export function parsePairingLink(text: string): PairingLink | null {
+  const match = /^(?:openmailbox|com\.soluce\.openmailbox):\/\/\/?pair\/?\?(\S+)$/i.exec(text.trim());
+  if (!match) return null;
+  const parameters = new URLSearchParams(match[1]);
+  return { helper: parameters.get('helper') ?? undefined, code: parameters.get('code') ?? undefined };
+}
+
 export async function savedConnection(): Promise<HelperConnection> {
   const url = useSettingsStore.getState().sendLaterHelperUrl;
   const token = url ? await readSecret(HELPER_SECRET_ID) : null;

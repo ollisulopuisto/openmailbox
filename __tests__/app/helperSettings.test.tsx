@@ -53,6 +53,19 @@ describe('helper pairing link', () => {
     expect(screen.getByText(/expired or was already used/)).toBeOnTheScreen();
   });
 
+  it('offers a pasted link for confirmation, whatever the order of its parts', async () => {
+    mockParams = {};
+    renderWithProviders(<HelperSettingsScreen />);
+    fireEvent.changeText(screen.getByLabelText('Address'), 'openmailbox://pair?code=Ab-9_x&helper=https%3A%2F%2Fhelper.example.ts.net\n');
+    expect(screen.getByText('helper.example.ts.net')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Address').props.value).toBe('');
+    expect(pairHelper).not.toHaveBeenCalled();
+
+    const connect = screen.getAllByRole('button', { name: 'Connect' });
+    await act(async () => fireEvent.press(connect[connect.length - 1]));
+    expect(pairHelper).toHaveBeenCalledWith('https://helper.example.ts.net', 'Ab-9_x');
+  });
+
   it('ignores a link to an unencrypted address', () => {
     mockParams = { helper: 'http://helper.example.com', code: 'abc' };
     renderWithProviders(<HelperSettingsScreen />);

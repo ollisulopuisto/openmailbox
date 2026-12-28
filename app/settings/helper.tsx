@@ -7,7 +7,7 @@ import { Check, Link2, Unplug } from 'lucide-react-native';
 import { useAccounts } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { SignInError } from '@/features/accounts/components/SignInError';
-import { connectHelper, disconnectHelper, normalizeHelperUrl, pairHelper, PairingRefused, type HelperSender } from '@/features/sendLater/helperClient';
+import { connectHelper, disconnectHelper, normalizeHelperUrl, pairHelper, parsePairingLink, PairingRefused, type HelperSender, type PairingLink } from '@/features/sendLater/helperClient';
 import { describeSendLaterError } from '@/features/sendLater/sendLater';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -17,7 +17,9 @@ export default function HelperSettingsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const accounts = useAccounts();
-  const link = useLocalSearchParams<{ helper?: string; code?: string }>();
+  const openedLink = useLocalSearchParams<{ helper?: string; code?: string }>();
+  const [pastedLink, setPastedLink] = useState<PairingLink | null>(null);
+  const link = pastedLink ?? openedLink;
   const [usedCode, setUsedCode] = useState<string | null>(null);
   const linkedUrl = link.helper && link.code && link.code !== usedCode ? normalizeHelperUrl(link.helper) : null;
   const savedUrl = useSettingsStore((state) => state.sendLaterHelperUrl);
@@ -40,6 +42,16 @@ export default function HelperSettingsScreen() {
     } finally {
       setConnecting(false);
     }
+  };
+
+  const changeAddress = (text: string) => {
+    const pasted = parsePairingLink(text);
+    setError(null);
+    if (!pasted) setAddress(text);
+    else if (pasted.code && pasted.helper && normalizeHelperUrl(pasted.helper)) {
+      setPastedLink(pasted);
+      setAddress(savedUrl ?? '');
+    } else setError(t('sendLater.errorAddress'));
   };
 
   const connect = async () => {
@@ -96,7 +108,7 @@ export default function HelperSettingsScreen() {
         <FormField
           label={t('sendLater.address')}
           value={address}
-          onChangeText={setAddress}
+          onChangeText={changeAddress}
           placeholder="https://name.tailnet.ts.net"
           autoCapitalize="none"
           autoCorrect={false}
