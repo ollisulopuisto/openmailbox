@@ -339,6 +339,16 @@
     "pending": "Muistutus asetettu: {{when}}",
     "notification": "Muistutus · {{sender}}"
   },
+  "snooze": {
+    "action": "Torkuta…",
+    "title": "Torkuta",
+    "set": "Torkuta tähän asti",
+    "remove": "Lopeta torkutus",
+    "mailbox": "Torkutetut",
+    "empty": "Ei torkutettuja viestejä",
+    "emptyHint": "Torkutetut keskustelut palaavat saapuneisiin määräaikana tai kun uusi viesti saapuu.",
+    "failed": "Keskustelun torkutus epäonnistui"
+  },
   "search": {
     "allMailboxes": "Kaikki postilaatikot",
     "currentMailbox": "Nykyinen postilaatikko",

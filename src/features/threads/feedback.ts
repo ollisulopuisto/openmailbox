@@ -29,6 +29,8 @@ export const ACTION_FEEDBACK_FAMILY: Partial<Record<ThreadActionId, FeedbackFami
   junk: 'refused',
   remind: 'time',
   removeReminder: 'time',
+  snooze: 'time',
+  unsnooze: 'time',
 };
 
 export const ACTION_FEEDBACK_LABEL: Partial<Record<ThreadActionId, string>> = {
