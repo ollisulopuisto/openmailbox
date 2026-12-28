@@ -495,7 +495,8 @@
     "movedToInbox": "Movido a la bandeja de entrada",
     "movedToJunk": "Movido a correo no deseado",
     "trashed": "Movido a la papelera",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "deletedForever": "Eliminado permanentemente"
   },
   "units": {
     "bytes": "{{value}} B",

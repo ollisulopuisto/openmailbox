@@ -45,9 +45,9 @@ export function useThreadActions(
           pathname: '/compose',
           params: { mode, emailId: thread.latest.id, threadId: thread.threadId, mailboxId: thread.mailboxId },
         });
-      const move = async (destination: Destination, label: string) => {
-        await slideAway?.();
-        return moveWithUndo([reference], destination, label);
+      const move = (destination: Destination, label: string) => {
+        const feedback = slideAway?.();
+        return moveWithUndo([reference], destination, label, feedback ? () => feedback : undefined);
       };
       const work: Promise<unknown> | void = (() => {
         switch (action) {

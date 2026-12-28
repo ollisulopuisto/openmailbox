@@ -495,7 +495,8 @@
     "movedToInbox": "Spostato in Posta in arrivo",
     "movedToJunk": "Spostato in Indesiderata",
     "trashed": "Spostato nel cestino",
-    "undo": "Annulla"
+    "undo": "Annulla",
+    "deletedForever": "Eliminato definitivamente"
   },
   "units": {
     "bytes": "{{value}} B",

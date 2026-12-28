@@ -495,7 +495,8 @@
     "movedToInbox": "Movido para a caixa de entrada",
     "movedToJunk": "Movido para lixo eletrónico",
     "trashed": "Movido para o lixo",
-    "undo": "Anular"
+    "undo": "Anular",
+    "deletedForever": "Eliminado permanentemente"
   },
   "units": {
     "bytes": "{{value}} B",

@@ -495,7 +495,8 @@
     "movedToInbox": "Mes dins la bóstia de recepcion",
     "movedToJunk": "Mes dins los indesirables",
     "trashed": "Mes a l'escobilhièr",
-    "undo": "Anullar"
+    "undo": "Anullar",
+    "deletedForever": "Suprimit definitivament"
   },
   "units": {
     "bytes": "{{value}} o",

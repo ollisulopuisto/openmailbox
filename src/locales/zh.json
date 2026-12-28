@@ -495,7 +495,8 @@
     "movedToInbox": "已移到收件箱",
     "movedToJunk": "已移到垃圾邮件",
     "trashed": "已移到废纸篓",
-    "undo": "撤销"
+    "undo": "撤销",
+    "deletedForever": "已永久删除"
   },
   "units": {
     "bytes": "{{value}} B",

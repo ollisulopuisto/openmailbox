@@ -495,7 +495,8 @@
     "movedToInbox": "Naar inbox verplaatst",
     "movedToJunk": "Naar ongewenst verplaatst",
     "trashed": "Naar prullenbak verplaatst",
-    "undo": "Ongedaan maken"
+    "undo": "Ongedaan maken",
+    "deletedForever": "Definitief verwijderd"
   },
   "units": {
     "bytes": "{{value}} B",

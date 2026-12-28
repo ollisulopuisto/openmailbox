@@ -10,10 +10,17 @@ import type { ThreadSummary } from '@openmailbox/mail-core';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { NATIVE_CHROME } from '@/ui/nativeChrome';
 
-import { swipeActionColor } from '../feedback';
+import {
+  ACTION_FEEDBACK_FAMILY,
+  ACTION_FEEDBACK_LABEL,
+  stripMotionForSwipe,
+  swipeActionColor,
+  type StripSpec,
+} from '../feedback';
 import { swipeAction, THREAD_ACTION_PRESENTATION, type ThreadActionId } from '../threadActions';
 import { useRemoval } from '../useRemoval';
 
+import { FeedbackStrip } from './FeedbackStrip';
 import { SwipeableItem, useSwipedCard, type Side, type SwipeActionItem, type SwipeItems } from './SwipeActions';
 import { ThreadRow, type RowSurface } from './ThreadRow';
 
@@ -29,6 +36,7 @@ interface SwipeableThreadRowProps {
   thread: ThreadSummary;
   accountAccent?: string;
   canArchive: boolean;
+  deletesForGood?: boolean;
   menuActions?: ThreadActionId[];
   onOpen: (thread: ThreadSummary) => void;
   onLongPress?: (thread: ThreadSummary) => void;
@@ -40,12 +48,12 @@ interface SwipeableThreadRowProps {
   children?: (surface: RowSurface) => ReactNode;
 }
 
-function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, unified, children }: SwipeableThreadRowProps) {
+function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, deletesForGood = false, menuActions, onOpen, onLongPress, onAction, onMore, selected, showRecipients, unified, children }: SwipeableThreadRowProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const swipeable = useRef<SwipeableMethods>(null);
   const selecting = selected !== undefined;
-  const { ref: removalRef, style: removalStyle, remove, restore, removing } = useRemoval(thread.key);
+  const { ref: removalRef, style: removalStyle, remove, restore, removing, strip, wipe } = useRemoval(thread.key);
   const swipedCard = useSwipedCard();
 
   useEffect(() => {
@@ -65,9 +73,26 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
       swipeable.current?.close();
       then();
     };
-    const removeRow = (side: Side, action: ThreadActionId) => () => {
+    const stripFor = (action: ThreadActionId, side: Side, isFinal = false): StripSpec | undefined => {
+      const family = ACTION_FEEDBACK_FAMILY[action];
+      const labelKey = isFinal ? 'undo.deletedForever' : ACTION_FEEDBACK_LABEL[action];
+      if (!family || !labelKey) return undefined;
+      return {
+        family,
+        label: t(labelKey),
+        Icon: THREAD_ACTION_PRESENTATION[action].Icon,
+        motion: stripMotionForSwipe(family, side),
+        final: isFinal,
+      };
+    };
+    const removeRow = (side: Side, action: ThreadActionId, fromFullSwipe: boolean) => () => {
       if (removing.current) return;
-      return Promise.resolve(onAction(action, thread, () => remove(side))).then((done) => {
+      const isFinal = action === 'delete' && deletesForGood;
+      if (fromFullSwipe && isFinal) {
+        swipeable.current?.close();
+        return;
+      }
+      return Promise.resolve(onAction(action, thread, () => remove(side, stripFor(action, side, isFinal)))).then((done) => {
         if (done !== false) return;
         restore();
         swipeable.current?.close();
@@ -80,7 +105,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
         Icon,
         color: swipeActionColor(action, theme),
         onPress: close(() => onAction(action, thread)),
-        onFullSwipe: side && REMOVING_ACTIONS.includes(action) ? removeRow(side, action) : undefined,
+        onFullSwipe: side && REMOVING_ACTIONS.includes(action) ? removeRow(side, action, true) : undefined,
       };
     };
     const leading = swipeAction(swipeRight, thread, canArchive);
@@ -95,7 +120,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
       ],
       fullRight: trailing !== null,
     };
-  }, [t, theme, thread, canArchive, swipeLeft, swipeRight, onAction, onMore, remove, restore, removing]);
+  }, [t, theme, thread, canArchive, deletesForGood, swipeLeft, swipeRight, onAction, onMore, remove, restore, removing]);
 
   const surface = useMemo((): RowSurface => {
     if (selecting) return { style: swipedCard.style };
@@ -163,6 +188,7 @@ function SwipeableThreadRowImpl({ thread, accountAccent, canArchive, menuActions
           )
         )}
       </SwipeableItem>
+      {strip ? <FeedbackStrip spec={strip} progress={wipe} /> : null}
     </Animated.View>
   );
 }

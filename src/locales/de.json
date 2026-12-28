@@ -495,7 +495,8 @@
     "movedToInbox": "In den Posteingang verschoben",
     "movedToJunk": "In Werbung verschoben",
     "trashed": "In den Papierkorb gelegt",
-    "undo": "Widerrufen"
+    "undo": "Widerrufen",
+    "deletedForever": "Endgültig gelöscht"
   },
   "units": {
     "bytes": "{{value}} B",

@@ -164,7 +164,7 @@ export default function MailboxScreen() {
   const referenceOf = unified ? conversationInAllInboxes : wholeConversation;
   const selectionActions = useSelectionActions(selectedThreads, selection.end, referenceOf);
   const threadActions = useThreadActions(setMoving, setCategorizing, referenceOf);
-  const { run, actionsFor } = threadActions;
+  const { run, actionsFor, confirms } = threadActions;
   const { toggle } = selection;
   const runThreadAction = useCallback(
     (action: ThreadActionId, thread: ThreadSummary, slideAway?: () => Promise<void>) => {
@@ -207,6 +207,7 @@ export default function MailboxScreen() {
         thread={item}
         accountAccent={showAccountAccent ? accentByAccount.get(item.accountId) : undefined}
         canArchive={actionsFor(item).includes('archive')}
+        deletesForGood={confirms('delete', item)}
         menuActions={selection.active || drafts ? undefined : actionsFor(item)}
         onOpen={selection.active ? toggleSelected : openThread}
         onLongPress={setPreviewed}
@@ -217,7 +218,7 @@ export default function MailboxScreen() {
         unified={unified}
       />
     ),
-    [showAccountAccent, accentByAccount, actionsFor, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients, unified],
+    [showAccountAccent, accentByAccount, actionsFor, confirms, openThread, runThreadAction, selection.active, selection.selected, toggleSelected, drafts, showRecipients, unified],
   );
 
   const title = unified ? t('mailboxes.allInboxes') : mailbox ? mailboxName(mailbox, t) : '';

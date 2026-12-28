@@ -23,7 +23,7 @@ describe('moves with undo', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
-    useUndoStore.setState({ entry: null });
+    useUndoStore.setState({ entry: null, lastUndone: null });
   });
 
   afterEach(() => jest.useRealTimers());
@@ -49,6 +49,53 @@ describe('moves with undo', () => {
 
     const pages = queryClient.getQueryData<{ pages: { threads: { threadId: string }[] }[] }>(queryKeys.threads('unified', EMPTY_THREAD_FILTER));
     expect(pages?.pages[0].threads.map((thread) => thread.threadId)).toEqual(['thread-9']);
+  });
+
+  it('still takes the first row off the list when a later move replaced the undo entry', async () => {
+    relocatedTo('mailbox-archive');
+    const first = makeThread({ key: 'mailbox-inbox:thread-1', threadId: 'thread-1', mailboxId: 'mailbox-inbox' });
+    const second = makeThread({ key: 'mailbox-inbox:thread-2', threadId: 'thread-2', mailboxId: 'mailbox-inbox' });
+    queryClient.setQueryData(queryKeys.threads('unified', EMPTY_THREAD_FILTER), { pages: [{ threads: [first, second] }], pageParams: [undefined] });
+    let release!: () => void;
+    const feedback = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const moving = moveWithUndo([INBOX_THREAD], new Destination.Archive(), 'Archived', () => feedback);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(() => moveWithUndo([{ mailboxId: 'mailbox-inbox', threadId: 'thread-2' }], new Destination.Archive(), 'Archived'));
+    await act(async () => {
+      release();
+      await moving;
+    });
+
+    const pages = queryClient.getQueryData<{ pages: { threads: { threadId: string }[] }[] }>(queryKeys.threads('unified', EMPTY_THREAD_FILTER));
+    expect(pages?.pages[0].threads.map((thread) => thread.threadId)).toEqual([]);
+  });
+
+  it('keeps a thread the person undid while its row was still animating', async () => {
+    relocatedTo('mailbox-archive');
+    const moved = makeThread({ key: 'mailbox-inbox:thread-1', threadId: 'thread-1', mailboxId: 'mailbox-inbox' });
+    queryClient.setQueryData(queryKeys.threads('unified', EMPTY_THREAD_FILTER), { pages: [{ threads: [moved] }], pageParams: [undefined] });
+    let release!: () => void;
+    const feedback = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const moving = moveWithUndo([INBOX_THREAD], new Destination.Archive(), 'Archived', () => feedback);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(() => useUndoStore.getState().undo());
+    await act(async () => {
+      release();
+      await moving;
+    });
+
+    const pages = queryClient.getQueryData<{ pages: { threads: { threadId: string }[] }[] }>(queryKeys.threads('unified', EMPTY_THREAD_FILTER));
+    expect(pages?.pages[0].threads.map((thread) => thread.threadId)).toEqual(['thread-1']);
   });
 
   it('puts every thread back where it came from', async () => {
