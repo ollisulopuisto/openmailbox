@@ -48,7 +48,7 @@ describe('thread list', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockParams = { id: 'unified' };
-    useSettingsStore.setState({ inboxFilter: 'primary', categorySeenAt: {}, filterEnabled: false, filterCriteria: DEFAULT_FILTER_CRITERIA, categoriesEnabled: true });
+    useSettingsStore.setState({ inboxFilter: 'primary', categorySeenAt: {}, filterEnabled: false, filterCriteria: DEFAULT_FILTER_CRITERIA, categoriesEnabled: true, inboxOnlyDefaultAccount: false, defaultAccountId: null });
     queryClient.clear();
     queryClient.setQueryData(queryKeys.accounts, [makeAccount()]);
     queryClient.setQueryData(queryKeys.mailboxes, [makeMailbox({ unreadCount: 1 })]);
@@ -80,6 +80,22 @@ describe('thread list', () => {
     useSettingsStore.setState({ inboxOnlyDefaultAccount: true, defaultAccountId: 'account-2' });
     renderWithProviders(<MailboxScreen />);
     expect(await screen.findByText(/bob@example\.com · 2 unread/)).toBeOnTheScreen();
+  });
+
+  it('falls back to the first account when no default account has been chosen yet', async () => {
+    queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
+    useSettingsStore.setState({ inboxOnlyDefaultAccount: true, defaultAccountId: null });
+    renderWithProviders(<MailboxScreen />);
+    await waitFor(() => expect(core.listThreads.mock.calls.find((call) => call[4] === 50)).toBeDefined());
+    expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual(['account-1']);
+  });
+
+  it('shows every account when the stored default account no longer exists', async () => {
+    queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'bob@example.com' })]);
+    useSettingsStore.setState({ inboxOnlyDefaultAccount: true, defaultAccountId: 'removed' });
+    renderWithProviders(<MailboxScreen />);
+    await waitFor(() => expect(core.listThreads.mock.calls.find((call) => call[4] === 50)).toBeDefined());
+    expect(core.listThreads.mock.calls.find((call) => call[4] === 50)?.[1].accountIds).toEqual([]);
   });
 
   it('leaves every account in the unified inbox when the setting is off', async () => {

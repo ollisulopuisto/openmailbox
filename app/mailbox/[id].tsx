@@ -99,7 +99,11 @@ export default function MailboxScreen() {
     () => (filterEnabled ? coreFilter(filterCriteria, accounts.map((candidate) => candidate.id), unified, new Date()) : EMPTY_THREAD_FILTER),
     [filterEnabled, filterCriteria, accounts, unified, today],
   );
-  const onlyAccount = unified && inboxOnlyDefaultAccount && accounts.some((candidate) => candidate.id === defaultAccountId) ? defaultAccountId : null;
+  const chosenDefaultAccount =
+    defaultAccountId === null
+      ? accounts[0]
+      : accounts.find((candidate) => candidate.id === defaultAccountId);
+  const onlyAccount = unified && inboxOnlyDefaultAccount && chosenDefaultAccount ? chosenDefaultAccount.id : null;
   const filter = useMemo(
     () => (onlyAccount ? { ...baseFilter, accountIds: [onlyAccount] } : baseFilter),
     [baseFilter, onlyAccount],
