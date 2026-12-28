@@ -139,6 +139,7 @@ jest.mock('expo-contacts/legacy', () => ({
 
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: (fn, ...args) => fn(...args),
+  executeOnUIRuntimeSync: (worklet) => (...args) => worklet(...args),
 }));
 
 jest.mock('react-native-reanimated', () => {

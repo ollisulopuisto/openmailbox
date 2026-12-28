@@ -103,6 +103,20 @@ describe('useRemoval', () => {
     }
   });
 
+  it('measures the row before the strip starts rather than from inside the hold timer', () => {
+    jest.useFakeTimers();
+    try {
+      jest.spyOn(reanimated, 'withTiming').mockImplementation((target) => target);
+      const { result } = renderHook(() => useRemoval('thread-1'));
+      act(() => {
+        result.current.remove('right', { family: 'done', label: 'Archived', Icon: Archive, motion: 'left' });
+      });
+      expect(reanimated.measure).toHaveBeenCalledWith(result.current.ref);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('holds, wipes and collapses a strip when motion is enabled', async () => {
     jest.useFakeTimers();
     try {

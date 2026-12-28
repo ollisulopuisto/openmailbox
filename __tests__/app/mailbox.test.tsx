@@ -213,7 +213,7 @@ describe('thread list', () => {
     expect(core.listThreads).toHaveBeenCalledWith(expect.anything(), EMPTY_THREAD_FILTER, undefined, undefined, 50);
   });
 
-  it('slides a row away before a full swipe archives its whole conversation from All Inboxes', async () => {
+  it('moves the whole conversation from All Inboxes on a full swipe without sliding the row off its side', async () => {
     useSettingsStore.setState({ swipeLeft: 'archive' });
     queryClient.setQueryData(queryKeys.mailboxes, [
       makeMailbox({ unreadCount: 1 }),
@@ -233,8 +233,7 @@ describe('thread list', () => {
     await act(async () => row.props.onSwipeableWillOpen(SwipeDirection.LEFT));
 
     const slide = timing.mock.calls.findIndex(([target]) => target === -Dimensions.get('window').width);
-    expect(slide).toBeGreaterThanOrEqual(0);
-    expect(timing.mock.invocationCallOrder[slide]).toBeLessThan(core.moveUnifiedThread.mock.invocationCallOrder[0]);
+    expect(slide).toBe(-1);
     expect(core.moveUnifiedThread.mock.calls[0].slice(0, 2)).toEqual(['mailbox-inbox', 'thread-1']);
     expect(Destination.Archive.instanceOf(core.moveUnifiedThread.mock.calls[0][2])).toBe(true);
     expect(core.moveThread).not.toHaveBeenCalled();
