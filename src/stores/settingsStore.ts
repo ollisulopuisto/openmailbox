@@ -59,6 +59,7 @@ interface SettingsState {
   previewLines: PreviewLines;
   sentFromFooter: boolean;
   defaultAccountId: string | null;
+  inboxOnlyDefaultAccount: boolean;
   signatures: Record<string, Signature>;
   accountNames: Record<string, string>;
   identities: Record<string, Identity[]>;
@@ -88,6 +89,7 @@ interface SettingsState {
   setPreviewLines: (lines: PreviewLines) => void;
   setSentFromFooter: (enabled: boolean) => void;
   setDefaultAccountId: (accountId: string | null) => void;
+  setInboxOnlyDefaultAccount: (enabled: boolean) => void;
   setSignature: (accountId: string, signature: Signature) => void;
   setAccountName: (accountId: string, name: string) => void;
   saveIdentity: (accountId: string, identity: Identity) => void;
@@ -125,6 +127,7 @@ export const useSettingsStore = create<SettingsState>()(
       previewLines: 2,
       sentFromFooter: true,
       defaultAccountId: null,
+      inboxOnlyDefaultAccount: false,
       signatures: {},
       accountNames: {},
       identities: {},
@@ -154,6 +157,7 @@ export const useSettingsStore = create<SettingsState>()(
       setPreviewLines: (previewLines) => set({ previewLines }),
       setSentFromFooter: (sentFromFooter) => set({ sentFromFooter }),
       setDefaultAccountId: (defaultAccountId) => set({ defaultAccountId }),
+      setInboxOnlyDefaultAccount: (inboxOnlyDefaultAccount) => set({ inboxOnlyDefaultAccount }),
       setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
       setPushEnabled: (pushEnabled) => set({ pushEnabled }),
       setInboxFilter: (inboxFilter) => set({ inboxFilter }),
@@ -242,6 +246,7 @@ export const useSettingsStore = create<SettingsState>()(
         previewLines,
         sentFromFooter,
         defaultAccountId,
+        inboxOnlyDefaultAccount,
         signatures,
         accountNames,
         identities,
@@ -273,6 +278,7 @@ export const useSettingsStore = create<SettingsState>()(
         previewLines,
         sentFromFooter,
         defaultAccountId,
+        inboxOnlyDefaultAccount,
         signatures,
         accountNames,
         identities,

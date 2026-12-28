@@ -26,6 +26,8 @@
     "reorderHint": "Pidä tiliä painettuna ja vedä sitä muuttaaksesi tilien järjestystä Postilaatikoissa.",
     "defaultAccount": "Oletustili",
     "defaultAccountHint": "Kaikista saapuneista kirjoitetut tai muista sovelluksista jaetut uudet viestit lähetetään tältä tililtä.",
+    "inboxOnlyDefault": "Saapuneet näyttää vain tämän tilin",
+    "inboxOnlyDefaultHint": "Yhdistetyt saapuneet ja sovelluksen aloitusnäyttö näyttävät vain tämän tilin kaikkien tilien sijaan.",
     "senderName": "Lähettäjän nimi",
     "sentFrom": "Lähetetty Open Mailboxilla",
     "sentFromHint": "Lisää tämän rivin ja linkin osoitteeseen openmailbox.eu allekirjoituksesi alle. Voit silti poistaa sen viestistä.",
