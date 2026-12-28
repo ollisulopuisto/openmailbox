@@ -389,6 +389,11 @@
     "errorStarted": "Het bericht wordt al verstuurd.",
     "errorTooOld": "De helper is te oud voor deze app. Werk hem eerst bij.",
     "errorTimePassed": "Het gekozen tijdstip is voorbij. Verplaats het bericht naar concepten en plan het opnieuw.",
+    "pairTitle": "Verbinden met deze helper?",
+    "pairHint": "Deze helper verstuurt de berichten die je plant en kan ze lezen. Ga alleen door als de code uit je eigen Postilaatikko komt.",
+    "pair": "Verbinden",
+    "errorCode": "De code is verlopen of al gebruikt. Maak een nieuwe in Postilaatikko.",
+    "errorBusy": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
     "state": {
       "uploading": "Wordt aan de helper overgedragen.",
       "sending": "Wordt nu verstuurd.",

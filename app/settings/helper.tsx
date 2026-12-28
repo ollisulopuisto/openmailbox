@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
-import { useTheme } from 'expo-router';
+import { useLocalSearchParams, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Check, Unplug } from 'lucide-react-native';
+import { Check, Link2, Unplug } from 'lucide-react-native';
 
 import { useAccounts } from '@/core/hooks';
 import { mailCore } from '@/core/mailCore';
 import { SignInError } from '@/features/accounts/components/SignInError';
-import { connectHelper, disconnectHelper, normalizeHelperUrl, type HelperSender } from '@/features/sendLater/helperClient';
+import { connectHelper, disconnectHelper, normalizeHelperUrl, pairHelper, PairingRefused, type HelperSender } from '@/features/sendLater/helperClient';
 import { describeSendLaterError } from '@/features/sendLater/sendLater';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -17,6 +17,9 @@ export default function HelperSettingsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const accounts = useAccounts();
+  const link = useLocalSearchParams<{ helper?: string; code?: string }>();
+  const [usedCode, setUsedCode] = useState<string | null>(null);
+  const linkedUrl = link.helper && link.code && link.code !== usedCode ? normalizeHelperUrl(link.helper) : null;
   const savedUrl = useSettingsStore((state) => state.sendLaterHelperUrl);
   const [address, setAddress] = useState(savedUrl ?? '');
   const [token, setToken] = useState('');
@@ -24,23 +27,31 @@ export default function HelperSettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [senders, setSenders] = useState<HelperSender[] | null>(null);
 
-  const connect = async () => {
-    const url = normalizeHelperUrl(address);
-    if (!url) {
-      setError(t('sendLater.errorAddress'));
-      return;
-    }
+  const attempt = async (url: string, work: () => Promise<HelperSender[]>) => {
     setConnecting(true);
     setError(null);
     try {
-      setSenders(await connectHelper({ url, token: token.trim() }));
+      setSenders(await work());
       setAddress(url);
       setToken('');
     } catch (failure) {
       setError(describeSendLaterError(failure, t));
+      return failure;
     } finally {
       setConnecting(false);
     }
+  };
+
+  const connect = async () => {
+    const url = normalizeHelperUrl(address);
+    if (url) await attempt(url, () => connectHelper({ url, token: token.trim() }));
+    else setError(t('sendLater.errorAddress'));
+  };
+
+  const pair = async (url: string, code: string) => {
+    const failure = await attempt(url, () => pairHelper(url, code));
+    if (!failure || failure instanceof PairingRefused) setUsedCode(code);
+    setAddress(useSettingsStore.getState().sendLaterHelperUrl ?? '');
   };
 
   const disconnect = async () => {
@@ -69,6 +80,18 @@ export default function HelperSettingsScreen() {
       }
     >
       {error ? <SignInError message={error} /> : null}
+      {linkedUrl && link.code ? (
+        <FormSection title={t('sendLater.pairTitle')} footer={t('sendLater.pairHint')}>
+          <ListRow title={linkedUrl.replace('https://', '')} chevron={false} />
+          <ListRow
+            title={t('sendLater.pair')}
+            leading={<Link2 size={22} color={colors.primary} />}
+            chevron={false}
+            disabled={connecting}
+            onPress={() => void pair(linkedUrl, link.code ?? '')}
+          />
+        </FormSection>
+      ) : null}
       <FormSection title={t('sendLater.helper')} footer={t('sendLater.helperHint')}>
         <FormField
           label={t('sendLater.address')}

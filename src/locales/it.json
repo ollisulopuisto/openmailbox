@@ -389,6 +389,11 @@
     "errorStarted": "Il messaggio è già in fase di invio.",
     "errorTooOld": "L’assistente è troppo vecchio per questa app. Aggiornalo prima.",
     "errorTimePassed": "L’ora scelta è passata. Sposta il messaggio nelle bozze e programmalo di nuovo.",
+    "pairTitle": "Connettersi a questo assistente?",
+    "pairHint": "Questo assistente invierà i messaggi che programmi e potrà leggerli. Continua solo se il codice proviene dal tuo Postilaatikko.",
+    "pair": "Connetti",
+    "errorCode": "Il codice è scaduto o è già stato usato. Creane uno nuovo in Postilaatikko.",
+    "errorBusy": "Troppi tentativi. Attendi un minuto e riprova.",
     "state": {
       "uploading": "Consegna all’assistente in corso.",
       "sending": "Invio in corso.",

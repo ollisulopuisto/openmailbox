@@ -1,7 +1,7 @@
 import type { Draft } from '@openmailbox/mail-core';
 
 import { mailCore } from '@/core/mailCore';
-import { connectHelper, disconnectHelper, HelperError, HelperInUse, HelperTooOld, normalizeHelperUrl } from '@/features/sendLater/helperClient';
+import { connectHelper, disconnectHelper, HelperError, HelperInUse, HelperTooOld, normalizeHelperUrl, pairHelper, PairingBusy, PairingRefused } from '@/features/sendLater/helperClient';
 import {
   DeliveryStarted,
   loadScheduled,
@@ -32,7 +32,7 @@ describe('send later', () => {
     jest.clearAllMocks();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     fetchMock.mockImplementation(async (url: string, init: { method?: string }) => {
-      const answer = answers[`${init.method ?? 'GET'} ${url.split(ROUTE_PATH)[1]}`] ?? { status: 404 };
+      const answer = answers[`${init.method ?? 'GET'} ${url.includes(ROUTE_PATH) ? url.split(ROUTE_PATH)[1] : new URL(url).pathname}`] ?? { status: 404 };
       if (answer === 'offline') throw new TypeError('Network request failed');
       const status = answer.status ?? 200;
       return { ok: status < 300, status, json: async () => ({ data: answer.data }) };
@@ -66,6 +66,35 @@ describe('send later', () => {
     await expect(connectHelper({ url: 'https://other.example.com', token: 'new' })).rejects.toBeInstanceOf(HelperInUse);
     expect(fetchMock).not.toHaveBeenCalled();
     await expect(connectHelper({ url: URL_BASE, token: 'renewed' })).resolves.toEqual(SENDERS.items);
+  });
+
+  it('exchanges a pairing code without a token and stores what it gets', async () => {
+    answers['POST /v1/pairing/phone'] = { data: { token: 'phone-token' } };
+    await expect(pairHelper(URL_BASE, 'one-time')).resolves.toEqual(SENDERS.items);
+
+    const [[, exchange], [, check]] = fetchMock.mock.calls;
+    expect(exchange.headers.Authorization).toBeUndefined();
+    expect(JSON.parse(exchange.body)).toEqual({ code: 'one-time', deviceName: expect.stringContaining('Open Mailbox') });
+    expect(check.headers.Authorization).toBe('Bearer phone-token');
+  });
+
+  it('tells a busy helper from a spent pairing code', async () => {
+    answers['POST /v1/pairing/phone'] = { status: 429 };
+    await expect(pairHelper(URL_BASE, 'one-time')).rejects.toBeInstanceOf(PairingBusy);
+    answers['POST /v1/pairing/phone'] = 'offline';
+    await expect(pairHelper(URL_BASE, 'one-time')).rejects.toBeInstanceOf(HelperError);
+  });
+
+  it.each([401, 403, 500])('keeps the connection when a pairing code is refused with %d', async (status) => {
+    answers['POST /v1/pairing/phone'] = { status };
+    await expect(pairHelper(URL_BASE, 'old')).rejects.toBeInstanceOf(PairingRefused);
+    await scheduleSend(DRAFT, 'alice@example.com', AT).catch(() => undefined);
+    expect(fetchMock.mock.lastCall?.[1].headers.Authorization).toBe('Bearer secret');
+  });
+
+  it('spends no pairing code on another helper while messages wait', async () => {
+    await expect(pairHelper('https://other.example.com', 'one-time')).rejects.toBeInstanceOf(HelperInUse);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('says when the helper predates the sender list', async () => {

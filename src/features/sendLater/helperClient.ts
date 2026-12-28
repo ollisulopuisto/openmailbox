@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 import { mailCore } from '@/core/mailCore';
 import { deleteSecret, readSecret, saveSecret } from '@/core/secrets';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -47,6 +49,10 @@ export class HelperTooOld extends Error {}
 
 export class HelperInUse extends Error {}
 
+export class PairingRefused extends Error {}
+
+export class PairingBusy extends Error {}
+
 export function normalizeHelperUrl(input: string): string | null {
   const text = input.trim();
   const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
@@ -62,7 +68,7 @@ export async function savedConnection(): Promise<HelperConnection> {
 }
 
 async function request<Result>(
-  { url, token }: HelperConnection,
+  { url, token }: { url: string; token?: string },
   path: string,
   init: { method?: string; headers?: Record<string, string>; body?: string } = {},
   timeout = REQUEST_TIMEOUT_MS,
@@ -70,10 +76,10 @@ async function request<Result>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const response = await fetch(`${url}/v1/scheduled-sends${path}`, {
+    const response = await fetch(`${url}/v1${path}`, {
       ...init,
       credentials: 'omit',
-      headers: { ...init.headers, Authorization: `Bearer ${token}` },
+      headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       signal: controller.signal,
     });
     if (!response.ok) throw new HelperError(response.status);
@@ -87,10 +93,14 @@ async function request<Result>(
 
 export async function helperSenders(connection: HelperConnection): Promise<HelperSender[]> {
   try {
-    return (await request<{ items: HelperSender[] }>(connection, '/senders')).items;
+    return (await request<{ items: HelperSender[] }>(connection, '/scheduled-sends/senders')).items;
   } catch (error) {
     throw error instanceof HelperError && error.status === 404 ? new HelperTooOld() : error;
   }
+}
+
+function saveConnection({ url, token }: HelperConnection): Promise<void> {
+  return saveSecret(HELPER_SECRET_ID, token).then(() => useSettingsStore.getState().setSendLaterHelperUrl(url));
 }
 
 async function requireFreeToConnect(url: string): Promise<void> {
@@ -101,9 +111,30 @@ async function requireFreeToConnect(url: string): Promise<void> {
 export async function connectHelper(connection: HelperConnection): Promise<HelperSender[]> {
   await requireFreeToConnect(connection.url);
   const senders = await helperSenders(connection);
-  await saveSecret(HELPER_SECRET_ID, connection.token);
-  useSettingsStore.getState().setSendLaterHelperUrl(connection.url);
+  await saveConnection(connection);
   return senders;
+}
+
+async function exchangeCode(url: string, code: string): Promise<string> {
+  const deviceName = ['Open Mailbox', Constants.deviceName].filter(Boolean).join(' · ');
+  try {
+    const { token } = await request<{ token: string }>(
+      { url },
+      '/pairing/phone',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, deviceName }) },
+    );
+    return token;
+  } catch (error) {
+    if (!(error instanceof HelperError) || error.status === null) throw error;
+    throw error.status === 429 ? new PairingBusy() : new PairingRefused();
+  }
+}
+
+export async function pairHelper(url: string, code: string): Promise<HelperSender[]> {
+  await requireFreeToConnect(url);
+  const connection = { url, token: await exchangeCode(url, code) };
+  await saveConnection(connection);
+  return helperSenders(connection);
 }
 
 export async function disconnectHelper(): Promise<void> {
@@ -114,7 +145,7 @@ export async function disconnectHelper(): Promise<void> {
 export function helperSchedule(connection: HelperConnection, id: string, message: HelperMessage): Promise<HelperJob> {
   return request(
     connection,
-    '',
+    '/scheduled-sends',
     { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': id }, body: JSON.stringify(message) },
     UPLOAD_TIMEOUT_MS,
   );
@@ -122,7 +153,7 @@ export function helperSchedule(connection: HelperConnection, id: string, message
 
 export async function helperJob(connection: HelperConnection, id: string): Promise<HelperJob | null> {
   try {
-    return await request<HelperJob>(connection, `/${id}`);
+    return await request<HelperJob>(connection, `/scheduled-sends/${id}`);
   } catch (error) {
     if (error instanceof HelperError && error.status === 404) return null;
     throw error;
@@ -130,5 +161,5 @@ export async function helperJob(connection: HelperConnection, id: string): Promi
 }
 
 export function helperCancel(connection: HelperConnection, id: string): Promise<HelperJob> {
-  return request(connection, `/${id}/cancel`, { method: 'POST' });
+  return request(connection, `/scheduled-sends/${id}/cancel`, { method: 'POST' });
 }
