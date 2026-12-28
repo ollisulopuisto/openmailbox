@@ -99,6 +99,7 @@ if [[ -d "$app/PlugIns" ]]; then
       ext_suffix="$(basename "$ext" .appex)"
       /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${bundle_id}.${ext_suffix}" "$ext/Info.plist"
     fi
+    cp "$profile" "$ext/embedded.mobileprovision"
     codesign --force --sign "$identity" --timestamp=none --entitlements "$entitlements" "$ext"
   done < <(find "$app/PlugIns" -maxdepth 1 -name '*.appex' -print0)
 fi

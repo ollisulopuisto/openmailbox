@@ -102,7 +102,7 @@ jobs:
             echo "::error::No .xcworkspace found in ios/"
             exit 1
           fi
-          scheme=$(xcodebuild -list -json -workspace "$workspace" | python3 -c 'import json, sys; schemes = json.load(sys.stdin)["workspace"]["schemes"]; print(next((s for s in schemes if "OpenMailbox" in s or "Open Mailbox" in s), schemes[0]))')
+          scheme=$(xcodebuild -list -json -workspace "$workspace" | jq -r '.workspace.schemes as $schemes | ($schemes | map(select(. == "OpenMailbox" or . == "Open Mailbox")) | .[0]) // ($schemes | map(select((startswith("Pods-") | not) and (contains("OpenMailbox") or contains("Open Mailbox")))) | .[0]) // $schemes[0]')
           echo "workspace=$workspace" >> "$GITHUB_OUTPUT"
           echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
           echo "Detected workspace=$workspace scheme=$scheme"
