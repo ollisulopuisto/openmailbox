@@ -51,7 +51,9 @@ export function normalizeHelperUrl(input: string): string | null {
   const text = input.trim();
   const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
   const match = /^https:\/\/([a-z0-9.-]+|\[[0-9a-f:]+\])(:\d{1,5})?\/?$/i.exec(address);
-  return match ? `https://${match[1].toLowerCase()}${match[2] ?? ''}` : null;
+  if (!match) return null;
+  const port = match[2] ? Number(match[2].slice(1)) : 443;
+  return port >= 1 && port <= 65535 ? `https://${match[1].toLowerCase()}${match[2] ?? ''}` : null;
 }
 
 export async function savedConnection(): Promise<HelperConnection> {
@@ -73,6 +75,7 @@ async function request<Result>(
     const response = await fetch(`${url}/v1/scheduled-sends${path}`, {
       ...init,
       credentials: 'omit',
+      redirect: 'error',
       headers: { ...init.headers, Authorization: `Bearer ${token}` },
       signal: controller.signal,
     });
