@@ -1,13 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
-use mail_model::{Keyword, Result};
-use mail_store::{MessageLocation, OperationRewrite, Store};
+use mail_model::{Error, Keyword, Mailbox, Result};
+use mail_store::{DetachedEmail, MessageLocation, OperationRewrite, Reattachment, Store};
 use serde::{Deserialize, Serialize};
 
 const BASE_BACKOFF_MS: i64 = 1_000;
 const MAX_BACKOFF_MS: i64 = 15 * 60 * 1_000;
 pub const MAX_ATTEMPTS: u32 = 12;
 pub const SEND_KIND: &str = "send";
+pub const TRANSFER_KIND: &str = "transfer";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
@@ -26,6 +27,60 @@ impl From<MessageLocation> for Source {
     }
 }
 
+impl From<Source> for MessageLocation {
+    fn from(source: Source) -> MessageLocation {
+        MessageLocation {
+            email_id: source.email_id,
+            mailbox_id: source.mailbox_id,
+            uid: source.uid,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "at", rename_all = "snake_case")]
+pub enum TransferStage {
+    Waiting,
+    Copying { known_uids: Vec<u32> },
+    Copied,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransferTarget {
+    pub mailbox_id: i64,
+    pub account_id: String,
+    pub remote_name: String,
+}
+
+impl From<&Mailbox> for TransferTarget {
+    fn from(mailbox: &Mailbox) -> TransferTarget {
+        TransferTarget {
+            mailbox_id: mailbox.id,
+            account_id: mailbox.account_id.clone(),
+            remote_name: mailbox.remote_name.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransferredMessage {
+    pub email_id: i64,
+    pub message_id: Option<String>,
+    pub locations: Vec<Source>,
+    pub stage: TransferStage,
+}
+
+impl From<&DetachedEmail> for TransferredMessage {
+    fn from(email: &DetachedEmail) -> TransferredMessage {
+        TransferredMessage {
+            email_id: email.email_id,
+            message_id: email.message_id.clone(),
+            locations: email.locations.iter().cloned().map(Source::from).collect(),
+            stage: TransferStage::Waiting,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Operation {
@@ -40,6 +95,10 @@ pub enum Operation {
     },
     Delete {
         sources: Vec<Source>,
+    },
+    Transfer {
+        messages: Vec<TransferredMessage>,
+        target: TransferTarget,
     },
     Send {
         raw: String,
@@ -60,6 +119,7 @@ impl Operation {
             Operation::SetKeywords { .. } => "set_keywords",
             Operation::Move { .. } => "move",
             Operation::Delete { .. } => "delete",
+            Operation::Transfer { .. } => TRANSFER_KIND,
             Operation::Send { .. } => SEND_KIND,
             Operation::AppendSent { .. } => "append_sent",
             Operation::AppendDraft { .. } => "append_draft",
@@ -246,6 +306,87 @@ pub fn enqueue_relocation(
     Ok(())
 }
 
+pub fn enqueue_transfer(
+    store: &Store,
+    account_id: &str,
+    sources: &[(i64, Vec<i64>)],
+    target: &Mailbox,
+    not_before: i64,
+) -> Result<bool> {
+    store.detach_emails(
+        account_id,
+        sources,
+        TRANSFER_KIND,
+        |emails| {
+            serialize(&Operation::Transfer {
+                messages: emails.iter().map(TransferredMessage::from).collect(),
+                target: TransferTarget::from(target),
+            })
+        },
+        not_before,
+    )
+}
+
+pub fn transfer_target(store: &Store, operation: &Operation) -> Result<Mailbox> {
+    let Operation::Transfer { target, .. } = operation else {
+        return Err(Error::InvalidInput("unreadable operation".into()));
+    };
+    store
+        .mailbox(target.mailbox_id)
+        .ok()
+        .filter(|mailbox| {
+            mailbox.account_id == target.account_id && mailbox.remote_name == target.remote_name
+        })
+        .ok_or_else(|| Error::InvalidInput("the folder is gone".into()))
+}
+
+pub fn call_back_transfer(
+    store: &Store,
+    account_id: &str,
+    email_ids: &[i64],
+    source_mailbox_id: i64,
+    target_mailbox_id: i64,
+) -> Result<bool> {
+    let returns = |message: &TransferredMessage, source: &Source| {
+        source.mailbox_id == source_mailbox_id
+            && message.stage == TransferStage::Waiting
+            && email_ids.contains(&message.email_id)
+    };
+    store.reattach_waiting(account_id, TRANSFER_KIND, |payload| {
+        let Ok(Operation::Transfer { messages, target }) = serde_json::from_str(payload) else {
+            return None;
+        };
+        if target.mailbox_id != target_mailbox_id {
+            return None;
+        }
+        let mut locations = Vec::new();
+        let mut remaining = Vec::new();
+        for mut message in messages {
+            let (returned, kept): (Vec<Source>, Vec<Source>) = message
+                .locations
+                .iter()
+                .partition(|source| returns(&message, source));
+            locations.extend(returned.into_iter().map(MessageLocation::from));
+            message.locations = kept;
+            if !message.locations.is_empty() {
+                remaining.push(message);
+            }
+        }
+        if locations.is_empty() {
+            return None;
+        }
+        Some(Reattachment {
+            locations,
+            remaining_payload: (!remaining.is_empty()).then(|| {
+                serialize(&Operation::Transfer {
+                    messages: remaining,
+                    target,
+                })
+            }),
+        })
+    })
+}
+
 pub fn held_uids(store: &Store, account_id: &str, mailbox_id: i64) -> Result<HashSet<u32>> {
     let mut held = HashSet::new();
     for kind in ["move", "delete"] {
@@ -262,6 +403,17 @@ pub fn held_uids(store: &Store, account_id: &str, mailbox_id: i64) -> Result<Has
             }
         }
     }
+    for waiting in store.waiting_operations(account_id, TRANSFER_KIND)? {
+        if let Ok(Operation::Transfer { messages, .. }) = serde_json::from_str(&waiting.payload) {
+            held.extend(
+                messages
+                    .iter()
+                    .flat_map(|message| &message.locations)
+                    .filter(|source| source.mailbox_id == mailbox_id)
+                    .filter_map(|source| source.uid),
+            );
+        }
+    }
     Ok(held)
 }
 
@@ -270,7 +422,7 @@ pub fn enqueue(store: &Store, account_id: &str, operation: &Operation) -> Result
     Ok(())
 }
 
-fn serialize(operation: &Operation) -> String {
+pub fn serialize(operation: &Operation) -> String {
     serde_json::to_string(operation).expect("operations serialize to JSON")
 }
 

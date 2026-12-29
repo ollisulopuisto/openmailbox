@@ -562,7 +562,7 @@ describe('thread list', () => {
       fireEvent.press(screen.getByRole('button', { name: 'Select' }));
       fireEvent.press(screen.getByText('Facture disponible'));
       fireEvent.press(screen.getByText('Devis signé'));
-      expect(screen.getByRole('button', { name: 'Move…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Move…' })).toBeEnabled();
 
       await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 

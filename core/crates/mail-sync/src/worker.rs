@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 use mail_model::{
@@ -12,6 +12,7 @@ use mail_store::{MailboxSyncState, Store};
 use proto_imap::{ImapConnection, uid_set};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::AccountHandle;
 use crate::certificates::{
     BlockedServers, server_for_operation, untrusted_as_network_for_oauth, untrusted_status,
 };
@@ -80,6 +81,8 @@ pub struct Worker {
     pub receiver: mpsc::UnboundedReceiver<Command>,
     pub heartbeat: Heartbeat,
     pub blocked_servers: Arc<BlockedServers>,
+    pub(crate) peers: Weak<Mutex<HashMap<String, AccountHandle>>>,
+    pub(crate) destination_failed: bool,
     deferred: VecDeque<Command>,
     connection: Option<ImapConnection>,
     connection_used_at: i64,
@@ -112,6 +115,8 @@ impl Worker {
             receiver,
             heartbeat: Heartbeat::default(),
             blocked_servers: Arc::default(),
+            peers: Weak::new(),
+            destination_failed: false,
             deferred: VecDeque::new(),
             connection: None,
             connection_used_at: 0,
@@ -149,7 +154,7 @@ impl Worker {
         self.disconnect().await;
     }
 
-    fn beat(&self) {
+    pub(crate) fn beat(&self) {
         self.heartbeat.store(now_millis(), Ordering::SeqCst);
     }
 
@@ -520,7 +525,7 @@ impl Worker {
             .collect())
     }
 
-    async fn with_imap<T>(
+    pub(crate) async fn with_imap<T>(
         &mut self,
         remote_name: Option<&str>,
         action: impl AsyncFnOnce(&mut ImapConnection) -> Result<T>,
@@ -868,9 +873,19 @@ impl Worker {
                 continue;
             };
             let reused = self.connection.is_some();
-            let mut result = self.execute(&operation, &mut changed_mailboxes).await;
+            let mut result = self
+                .execute(pending.id, &operation, &mut changed_mailboxes)
+                .await;
             if reused && self.connection.is_none() && matches!(result, Err(Error::Network(_))) {
-                result = self.execute(&operation, &mut changed_mailboxes).await;
+                result = self
+                    .execute(pending.id, &operation, &mut changed_mailboxes)
+                    .await;
+            }
+            if std::mem::take(&mut self.destination_failed)
+                && let Err(error) = &result
+            {
+                self.retry_transfer(pending.id, pending.attempts + 1, error)?;
+                continue;
             }
             match result {
                 Ok(()) => {
@@ -906,7 +921,11 @@ impl Worker {
                 Err(error) => {
                     let attempts = pending.attempts + 1;
                     if gives_up(&operation, &error, attempts) {
-                        self.store.fail_operation(pending.id, &error.to_string())?;
+                        if matches!(operation, Operation::Transfer { .. }) {
+                            self.abandon_transfer(pending.id, &error)?;
+                        } else {
+                            self.store.fail_operation(pending.id, &error.to_string())?;
+                        }
                         self.events.emit(CoreEvent::OpFailed {
                             account_id: self.account.id.clone(),
                             message: error.to_string(),
@@ -951,7 +970,7 @@ impl Worker {
             .collect())
     }
 
-    async fn locate_on_server(&mut self, sources: &[Source]) -> Result<Vec<Source>> {
+    pub(crate) async fn locate_on_server(&mut self, sources: &[Source]) -> Result<Vec<Source>> {
         let mut located = Vec::with_capacity(sources.len());
         let mut claimed: HashSet<(i64, u32)> = sources
             .iter()
@@ -983,6 +1002,7 @@ impl Worker {
 
     async fn execute(
         &mut self,
+        operation_id: i64,
         operation: &Operation,
         changed_mailboxes: &mut HashSet<i64>,
     ) -> Result<()> {
@@ -1042,6 +1062,7 @@ impl Worker {
                 }
                 Ok(())
             }
+            Operation::Transfer { .. } => self.transfer(operation_id, changed_mailboxes).await,
             Operation::Send {
                 raw,
                 envelope_from,
@@ -1122,7 +1143,7 @@ impl Worker {
     }
 }
 
-fn fetched_message(summary: proto_imap::FetchedSummary) -> FetchedMessage {
+pub(crate) fn fetched_message(summary: proto_imap::FetchedSummary) -> FetchedMessage {
     let mut headers = mail_mime::parse_summary(&summary.header, &summary.text);
     if let Some(preview) = &summary.preview {
         headers.preview = mail_mime::server_preview(preview);
@@ -1153,7 +1174,12 @@ fn breaks_connection(error: &Error) -> bool {
     matches!(error, Error::Network(_) | Error::Auth | Error::Server(_))
 }
 
-fn gives_up(operation: &Operation, error: &Error, attempts: u32) -> bool {
+pub(crate) fn gives_up(operation: &Operation, error: &Error, attempts: u32) -> bool {
+    if matches!(operation, Operation::Transfer { .. })
+        && matches!(error, Error::Server(_) | Error::NotFound)
+    {
+        return attempts >= MAX_REFUSALS;
+    }
     attempts >= MAX_ATTEMPTS
         || match error {
             Error::Server(_) => {
@@ -1181,7 +1207,7 @@ fn newest_unclaimed(
     Some(uid)
 }
 
-fn group_by_mailbox(sources: &[Source]) -> BTreeMap<i64, Vec<u32>> {
+pub(crate) fn group_by_mailbox(sources: &[Source]) -> BTreeMap<i64, Vec<u32>> {
     let mut groups: BTreeMap<i64, Vec<u32>> = BTreeMap::new();
     for source in sources {
         if let Some(uid) = source.uid {

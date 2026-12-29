@@ -97,9 +97,14 @@ impl Store {
         }
         self.write(|transaction| {
             transaction
-                .execute("CREATE TEMP TABLE IF NOT EXISTS seen_mailbox (remote_name TEXT PRIMARY KEY)", [])
+                .execute(
+                    "CREATE TEMP TABLE IF NOT EXISTS seen_mailbox (remote_name TEXT PRIMARY KEY)",
+                    [],
+                )
                 .storage()?;
-            transaction.execute("DELETE FROM temp.seen_mailbox", []).storage()?;
+            transaction
+                .execute("DELETE FROM temp.seen_mailbox", [])
+                .storage()?;
             let mut upsert = transaction
                 .prepare_cached(
                     "INSERT INTO mailbox (account_id, remote_name, name, depth, role, selectable)
@@ -143,7 +148,18 @@ impl Store {
                     [account_id],
                 )
                 .storage()?;
-            transaction.execute("DELETE FROM email WHERE account_id = ?1 AND id NOT IN (SELECT email_id FROM email_mailbox)", [account_id]).storage()?;
+            transaction
+                .execute(
+                    "DELETE FROM email WHERE account_id = ?1
+                       AND id NOT IN (SELECT email_id FROM email_mailbox)
+                       AND id NOT IN (
+                         SELECT json_extract(message.value, '$.email_id')
+                         FROM pending_op, json_each(pending_op.payload, '$.messages') AS message
+                         WHERE pending_op.account_id = ?1 AND pending_op.kind = 'transfer'
+                           AND pending_op.failed = 0)",
+                    [account_id],
+                )
+                .storage()?;
             Ok(())
         })
     }

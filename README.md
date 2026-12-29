@@ -83,7 +83,7 @@ Want early access? Beta builds are available, reach out at
 - Every action is applied locally first, then replayed against the server
 - Message previews come from the server when it can make them (IMAP PREVIEW), so listing new mail
   downloads far less
-- Moves to the archive, trash, junk or any folder can be **undone for five seconds**
+- Moves to the archive, trash, junk or any folder of any account can be **undone for five seconds**
 
 ### Made for the phone
 - Swipe actions, long-press preview with a menu of actions, multiple selection

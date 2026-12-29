@@ -7,6 +7,7 @@ mod operations;
 mod reminders;
 mod scheduled_sends;
 mod threads;
+mod transfers;
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -17,6 +18,7 @@ use rusqlite::{Connection, Row, Transaction};
 pub use emails::{MessageLocation, ReplyContext};
 pub use mailboxes::MailboxSyncState;
 pub use operations::{OperationRewrite, PendingOperation};
+pub use transfers::{DetachedEmail, Reattachment};
 
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_initial.sql"),

@@ -3,6 +3,7 @@ mod credentials;
 mod events;
 mod operations;
 mod scheduled_sends;
+mod transfer;
 mod worker;
 
 use std::collections::HashMap;
@@ -37,6 +38,8 @@ const IDLE_RENEWAL: Duration = Duration::from_secs(25 * 60);
 const IDLE_RECONNECT_DELAY: Duration = Duration::from_secs(30);
 const UNSUBSCRIBE_TIMEOUT: Duration = Duration::from_secs(15);
 const STALLED_WORKER_TIMEOUT_MS: i64 = 20 * 60 * 1000;
+
+const TRANSFER_UNDO_MARGIN: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Destination {
@@ -85,11 +88,13 @@ impl AccountHandle {
     }
 }
 
+type Accounts = Arc<Mutex<HashMap<String, AccountHandle>>>;
+
 pub struct Engine {
     store: Arc<Store>,
     runtime: Handle,
     events: Events,
-    accounts: Mutex<HashMap<String, AccountHandle>>,
+    accounts: Accounts,
     foreground: Arc<AtomicBool>,
     background_watch: Arc<AtomicBool>,
     backgrounded_at: AtomicI64,
@@ -119,7 +124,7 @@ impl Engine {
             store,
             runtime,
             events: Events::start(),
-            accounts: Mutex::default(),
+            accounts: Accounts::default(),
             foreground: Arc::default(),
             background_watch: Arc::default(),
             backgrounded_at: AtomicI64::new(0),
@@ -175,6 +180,7 @@ impl Engine {
             receiver,
         );
         worker.blocked_servers = Arc::clone(&blocked_servers);
+        worker.peers = Arc::downgrade(&self.accounts);
         let heartbeat = worker.heartbeat.clone();
         AccountHandle {
             worker: self.runtime.spawn(worker.run()),
@@ -910,6 +916,25 @@ impl Engine {
         destination: Destination,
         hold: Duration,
     ) -> Result<Vec<(i64, Relocation)>> {
+        if let (Destination::Mailbox(target_id), Some((first_source_id, _))) =
+            (destination, sources.first())
+        {
+            let account_id = self.store.mailbox(*first_source_id)?.account_id;
+            let target = self.store.mailbox(target_id)?;
+            if target.account_id != account_id {
+                self.transfer(&account_id, &sources, &target, hold)?;
+                return Ok(sources
+                    .into_iter()
+                    .map(|(source_mailbox_id, email_ids)| {
+                        let relocation = Relocation {
+                            email_ids,
+                            target_mailbox_id: Some(target_id),
+                        };
+                        (source_mailbox_id, relocation)
+                    })
+                    .collect());
+            }
+        }
         sources
             .into_iter()
             .map(|(source_mailbox_id, source_email_ids)| {
@@ -935,6 +960,25 @@ impl Engine {
         if email_ids.is_empty() || target == Some(from.id) {
             return Ok(relocation);
         }
+        if let Some(target_id) = target {
+            let target = self.store.mailbox(target_id)?;
+            if target.account_id != from.account_id {
+                let called_back = operations::call_back_transfer(
+                    &self.store,
+                    &target.account_id,
+                    email_ids,
+                    target.id,
+                    from.id,
+                )?;
+                if called_back {
+                    self.events.mailboxes_changed([target.id]);
+                } else {
+                    let sources = [(from.id, email_ids.to_vec())];
+                    self.transfer(&from.account_id, &sources, &target, hold)?;
+                }
+                return Ok(relocation);
+            }
+        }
         let sources = self.store.move_emails(email_ids, from.id, target)?;
         let not_before = now_millis() + hold.as_millis() as i64;
         operations::enqueue_relocation(&self.store, &from.account_id, sources, target, not_before)?;
@@ -942,6 +986,31 @@ impl Engine {
             .mailboxes_changed(std::iter::once(from.id).chain(target));
         self.dispatch(&from.account_id, Command::DrainOperations);
         Ok(relocation)
+    }
+
+    fn transfer(
+        &self,
+        account_id: &str,
+        sources: &[(i64, Vec<i64>)],
+        target: &Mailbox,
+        hold: Duration,
+    ) -> Result<()> {
+        if !target.selectable {
+            return Err(Error::InvalidInput("the folder holds no messages".into()));
+        }
+        let hold = if hold.is_zero() {
+            hold
+        } else {
+            hold + TRANSFER_UNDO_MARGIN
+        };
+        let not_before = now_millis() + hold.as_millis() as i64;
+        if !operations::enqueue_transfer(&self.store, account_id, sources, target, not_before)? {
+            return Err(Error::NotFound);
+        }
+        self.events
+            .mailboxes_changed(sources.iter().map(|(mailbox_id, _)| *mailbox_id));
+        self.dispatch(account_id, Command::DrainOperations);
+        Ok(())
     }
 
     fn resolve(&self, from: &Mailbox, destination: Destination) -> Result<Option<i64>> {
