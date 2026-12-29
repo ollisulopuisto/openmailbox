@@ -396,6 +396,8 @@
     "pairReplaceHint": "{{current}} wordt vervangen door {{next}}.",
     "errorCode": "De code is verlopen of al gebruikt. Maak een nieuwe in Postilaatikko.",
     "errorBusy": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
+    "changeTime": "Tijd wijzigen…",
+    "notSent": "Bericht niet verstuurd",
     "state": {
       "uploading": "Wordt aan de helper overgedragen.",
       "sending": "Wordt nu verstuurd.",

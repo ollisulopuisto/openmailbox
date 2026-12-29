@@ -43,6 +43,7 @@ jest.mock('@/core/mailCore', () => {
     prepareScheduledSend: jest.fn(),
     scheduledSends: jest.fn(async () => []),
     scheduledSendPayload: jest.fn(),
+    moveScheduledSend: jest.fn(async () => undefined),
     confirmScheduledSend: jest.fn(async () => undefined),
     discardScheduledSend: jest.fn(async () => undefined),
     restoreScheduledSend: jest.fn(async () => undefined),

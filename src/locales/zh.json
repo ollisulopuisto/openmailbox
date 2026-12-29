@@ -396,6 +396,8 @@
     "pairReplaceHint": "{{next}} 将替换 {{current}}。",
     "errorCode": "代码已过期或已被使用。请在 Postilaatikko 中创建新代码。",
     "errorBusy": "尝试次数过多。请稍等一分钟后重试。",
+    "changeTime": "更改时间…",
+    "notSent": "邮件未发送",
     "state": {
       "uploading": "正在交给助手。",
       "sending": "正在发送。",

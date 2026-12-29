@@ -108,3 +108,22 @@ fn scheduling_needs_a_drafts_mailbox_to_return_to() {
         Err(Error::InvalidInput(_))
     ));
 }
+
+#[test]
+fn moving_changes_only_the_time() {
+    let fixture = fixture();
+    let send = fixture
+        .engine
+        .prepare_scheduled_send(draft_with(vec![]), 7_000)
+        .unwrap();
+    let raw = fixture.engine.scheduled_send_content(&send.id).unwrap().raw;
+
+    fixture.engine.move_scheduled_send(&send.id, 9_000).unwrap();
+
+    assert_eq!(fixture.engine.scheduled_sends().unwrap()[0].due_at, 9_000);
+    assert_eq!(
+        fixture.engine.scheduled_send_content(&send.id).unwrap().raw,
+        raw
+    );
+    assert!(fixture.engine.move_scheduled_send("gone", 9_000).is_err());
+}

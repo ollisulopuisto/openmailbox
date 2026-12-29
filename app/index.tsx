@@ -14,6 +14,7 @@ import { queryKeys, SNOOZED_SCOPE, UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
 import { AllInboxesMenu, AllInboxesSheet } from '@/features/mailboxes/components/AllInboxesMenu';
 import { canShowInAllInboxes, mailboxBadge, mailboxIcon, mailboxName, visibleFolders } from '@/features/mailboxes/mailboxPresentation';
+import { isProblem } from '@/features/sendLater/scheduledItem';
 import { loadScheduled } from '@/features/sendLater/sendLater';
 import { SearchResults } from '@/features/search/SearchResults';
 import { useSyncLabel } from '@/features/sync/useSyncLabel';
@@ -165,7 +166,7 @@ export default function MailboxesScreen() {
   const [query, setQuery] = useState('');
   const [searchActive, setSearchActive] = useState(false);
   const sendLaterEnabled = useSettingsStore((state) => state.sendLaterHelperUrl !== null);
-  const scheduledCount = useQuery({ queryKey: queryKeys.scheduledSends, queryFn: loadScheduled, enabled: sendLaterEnabled }).data?.length;
+  const scheduled = useQuery({ queryKey: queryKeys.scheduledSends, queryFn: loadScheduled, enabled: sendLaterEnabled }).data;
   const [menuMailbox, setMenuMailbox] = useState<Mailbox | null>(null);
   const searchBar = useRef<SearchBarCommands>(null);
   const applyQuery = useCallback((text: string) => {
@@ -240,7 +241,8 @@ export default function MailboxesScreen() {
           {sendLaterEnabled ? (
             <ListRow
               title={t('sendLater.mailbox')}
-              detail={scheduledCount || undefined}
+              detail={scheduled?.length || undefined}
+              trailing={scheduled?.some(isProblem) ? <TriangleAlert size={18} color={colors.warning} /> : undefined}
               leading={<CalendarClock size={22} color={colors.primary} />}
               onPress={() => router.push('/scheduled')}
             />

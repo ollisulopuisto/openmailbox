@@ -16,7 +16,7 @@ const SUMMARY_THRESHOLD = 3;
 
 export const NEW_MAIL_CHANNEL = 'new-mail';
 
-export type NotificationData = { accountId?: string; mailboxId?: string; threadId?: string; emailId?: string };
+export type NotificationData = { accountId?: string; mailboxId?: string; threadId?: string; emailId?: string; screen?: 'scheduled' };
 
 const newMailTrigger = (): Notifications.NotificationTriggerInput =>
   Platform.OS === 'android' ? { channelId: NEW_MAIL_CHANNEL } : null;
@@ -148,6 +148,7 @@ export async function dismissReadNotifications(): Promise<void> {
 }
 
 export function notificationRoute(data: NotificationData): Href {
+  if (data.screen === 'scheduled') return '/scheduled';
   return data.threadId && data.mailboxId
     ? { pathname: '/thread/[threadId]', params: { threadId: data.threadId, mailboxId: data.mailboxId } }
     : `/mailbox/${UNIFIED_SCOPE}`;

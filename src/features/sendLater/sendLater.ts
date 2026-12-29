@@ -2,8 +2,11 @@ import type { TFunction } from 'i18next';
 import type { Draft, ScheduledSend } from '@openmailbox/mail-core';
 
 import { mailCore } from '@/core/mailCore';
+import { requestNotificationPermission } from '@/services/notifications';
 import { queryClient, queryKeys } from '@/core/queryClient';
 
+import { notifyProblems } from './problems';
+import type { ScheduledItem, ScheduledState } from './scheduledItem';
 import {
   HelperError,
   HelperInUse,
@@ -12,19 +15,13 @@ import {
   PairingRefused,
   helperCancel,
   helperJob,
+  helperReschedule,
   helperSchedule,
   helperSenders,
   savedConnection,
   type HelperConnection,
   type HelperJob,
 } from './helperClient';
-
-export type ScheduledState = 'scheduled' | 'uploading' | 'sending' | 'failed' | 'uncertain' | 'cancelled' | 'missing' | 'unchecked';
-
-export interface ScheduledItem {
-  send: ScheduledSend;
-  state: ScheduledState;
-}
 
 export class SenderNotOnHelper extends Error {
   constructor(readonly address: string) {
@@ -91,6 +88,7 @@ export async function scheduleSend(draft: Draft, from: string, at: Date): Promis
   } finally {
     refreshScheduled().catch(() => undefined);
   }
+  requestNotificationPermission().catch(() => undefined);
   return 'scheduled';
 }
 
@@ -103,7 +101,10 @@ async function check(connection: HelperConnection, send: ScheduledSend): Promise
     await mailCore().completeScheduledSend(send.id);
     return null;
   }
-  return { send: { ...send, confirmed: true }, state: STATES[job.state] ?? 'uncertain' };
+  const helperDueAt = job.dueAt ? Date.parse(job.dueAt) : NaN;
+  const dueAt = Number.isFinite(helperDueAt) ? helperDueAt : send.dueAt;
+  if (dueAt !== send.dueAt) await mailCore().moveScheduledSend(send.id, dueAt);
+  return { send: { ...send, dueAt, confirmed: true }, state: STATES[job.state] ?? 'uncertain' };
 }
 
 export async function loadScheduled(): Promise<ScheduledItem[]> {
@@ -116,13 +117,33 @@ export async function loadScheduled(): Promise<ScheduledItem[]> {
       return connection ? check(connection, send).catch(() => unchecked) : unchecked;
     }),
   );
-  return items.filter((item): item is ScheduledItem => item !== null);
+  const waiting = items.filter((item): item is ScheduledItem => item !== null);
+  await notifyProblems(waiting).catch(() => undefined);
+  return waiting;
 }
 
 export async function retryScheduled(send: ScheduledSend): Promise<void> {
   try {
     if (send.dueAt <= Date.now()) throw new TimePassed();
     await upload(await savedConnection(), send);
+  } finally {
+    await refreshScheduled();
+  }
+}
+
+export async function changeTime({ send, state }: ScheduledItem, at: Date): Promise<void> {
+  try {
+    if (at.getTime() <= Date.now()) throw new TimePassed();
+    const connection = await savedConnection();
+    if (state === 'missing') {
+      await mailCore().moveScheduledSend(send.id, at.getTime());
+      await upload(connection, { ...send, dueAt: at.getTime() });
+      return;
+    }
+    await helperReschedule(connection, send.id, at).catch((error: unknown) => {
+      throw error instanceof HelperError && error.status === 409 ? new DeliveryStarted() : error;
+    });
+    await mailCore().moveScheduledSend(send.id, at.getTime());
   } finally {
     await refreshScheduled();
   }

@@ -2,16 +2,19 @@ import { Alert } from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import ScheduledScreen from '../../app/scheduled';
-import { loadScheduled, retryScheduled, returnToDrafts } from '@/features/sendLater/sendLater';
+import { changeTime, loadScheduled, retryScheduled, returnToDrafts } from '@/features/sendLater/sendLater';
 import { queryClient } from '@/core/queryClient';
+import { useScheduleTarget } from '@/features/sendLater/scheduleTarget';
 import i18n from '@/utils/i18n';
 
 import { renderWithProviders } from '../helpers/render';
 
-jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useFocusEffect: jest.fn() }));
+const mockRouter = { push: jest.fn(), back: jest.fn() };
+jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useFocusEffect: jest.fn(), useRouter: () => mockRouter }));
 jest.mock('@/features/sendLater/sendLater', () => ({
   ...jest.requireActual('@/features/sendLater/sendLater'),
   loadScheduled: jest.fn(),
+  changeTime: jest.fn(async () => undefined),
   retryScheduled: jest.fn(async () => undefined),
   returnToDrafts: jest.fn(async () => undefined),
 }));
@@ -36,6 +39,15 @@ describe('scheduled messages', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     await press('Move to Drafts');
     expect(returnToDrafts).toHaveBeenCalledWith({ send, state: 'scheduled' });
+  });
+
+  it('changes the time of a scheduled message', async () => {
+    await show('scheduled');
+    await press('Change Time…');
+    expect(mockRouter.push).toHaveBeenCalledWith('/schedule');
+    const at = new Date(Date.now() + 7_200_000);
+    await act(async () => useScheduleTarget.getState().onPick?.(at));
+    expect(changeTime).toHaveBeenCalledWith({ send, state: 'scheduled' }, at);
   });
 
   it('offers to retry a message that never arrived', async () => {

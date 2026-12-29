@@ -396,6 +396,8 @@
     "pairReplaceHint": "Uusi: {{next}}. Nykyinen: {{current}}.",
     "errorCode": "Koodi on vanhentunut tai jo käytetty. Luo uusi koodi Postilaatikossa.",
     "errorBusy": "Liian monta yritystä. Odota hetki ja yritä uudelleen.",
+    "changeTime": "Vaihda aikaa…",
+    "notSent": "Viestiä ei lähetetty",
     "state": {
       "uploading": "Siirretään apupalvelimelle.",
       "sending": "Lähetetään parhaillaan.",

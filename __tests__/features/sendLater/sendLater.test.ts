@@ -1,8 +1,10 @@
+import * as Notifications from 'expo-notifications';
 import type { Draft } from '@openmailbox/mail-core';
 
 import { mailCore } from '@/core/mailCore';
 import { connectHelper, disconnectHelper, HelperError, HelperInUse, HelperTooOld, normalizeHelperUrl, pairHelper, PairingBusy, PairingRefused } from '@/features/sendLater/helperClient';
 import {
+  changeTime,
   DeliveryStarted,
   loadScheduled,
   retryScheduled,
@@ -178,6 +180,86 @@ describe('send later', () => {
     expect(items.map(({ send, state }) => [send.id, state])).toEqual([['job-1', 'scheduled'], ['job-3', 'missing']]);
     expect(core.confirmScheduledSend.mock.calls).toEqual([['job-1']]);
     expect(core.completeScheduledSend.mock.calls).toEqual([['job-2']]);
+  });
+
+  it('takes over a time that was changed on the helper', async () => {
+    const moved = AT.getTime() + 60_000;
+    answers['GET /job-1'] = { data: { id: 'job-1', state: 'queued', dueAt: new Date(moved).toISOString() } };
+    expect((await loadScheduled())[0].send.dueAt).toBe(moved);
+    expect(core.moveScheduledSend).toHaveBeenCalledWith('job-1', moved);
+  });
+
+  it('changes the time on the helper before its own', async () => {
+    const at = new Date(AT.getTime() + 60_000);
+    answers['POST /job-1/reschedule'] = 'offline';
+    await expect(changeTime({ send: SEND, state: 'scheduled' }, at)).rejects.toBeInstanceOf(HelperError);
+    answers['POST /job-1/reschedule'] = { status: 409 };
+    await expect(changeTime({ send: SEND, state: 'scheduled' }, at)).rejects.toBeInstanceOf(DeliveryStarted);
+    await expect(changeTime({ send: SEND, state: 'scheduled' }, new Date(Date.now() - 1))).rejects.toBeInstanceOf(TimePassed);
+    expect(core.moveScheduledSend).not.toHaveBeenCalled();
+
+    answers['POST /job-1/reschedule'] = { data: { id: 'job-1', state: 'queued' } };
+    await changeTime({ send: SEND, state: 'scheduled' }, at);
+    expect(JSON.parse(calls('POST /job-1/reschedule').at(-1)?.[1].body)).toEqual({ dueAt: at.toISOString() });
+    expect(core.moveScheduledSend).toHaveBeenCalledWith('job-1', at.getTime());
+  });
+
+  it('gives a message that never arrived a new time and hands it over', async () => {
+    const at = new Date(AT.getTime() + 60_000);
+    answers['POST '] = { data: { id: 'job-1', state: 'queued' } };
+    await changeTime({ send: { ...SEND, dueAt: Date.now() - 1 }, state: 'missing' }, at);
+    expect(JSON.parse(calls('POST ')[0][1].body).dueAt).toBe(at.toISOString());
+  });
+
+  it('tells once about a message that was not sent', async () => {
+    useSettingsStore.setState({ notificationsEnabled: true, notifiedSendProblems: ['gone'] });
+    answers['GET /job-1'] = { data: { id: 'job-1', state: 'failed' } };
+    await loadScheduled();
+    await loadScheduled();
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect((Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0]).toMatchObject({
+      identifier: 'send-problem-job-1',
+      content: { body: 'Hello', data: { screen: 'scheduled' } },
+    });
+    expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-1']);
+  });
+
+  it('tells again about a problem whose notification could not be shown', async () => {
+    useSettingsStore.setState({ notificationsEnabled: true, notifiedSendProblems: [] });
+    core.scheduledSends.mockResolvedValue([SEND, { ...SEND, id: 'job-2' }]);
+    answers['GET /job-1'] = { data: { id: 'job-1', state: 'failed' } };
+    answers['GET /job-2'] = { data: { id: 'job-2', state: 'failed' } };
+    (Notifications.scheduleNotificationAsync as jest.Mock).mockRejectedValueOnce(new Error('not now'));
+    await loadScheduled();
+    expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-2']);
+    await loadScheduled();
+    expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-2', 'job-1']);
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(3);
+  });
+
+  it('warns about a message the helper has lost, but not one still to be handed over', async () => {
+    useSettingsStore.setState({ notificationsEnabled: true, notifiedSendProblems: [] });
+    core.scheduledSends.mockResolvedValue([
+      { ...SEND, confirmed: true },
+      { ...SEND, id: 'job-2', confirmed: false },
+    ]);
+    answers['GET /job-1'] = { status: 404 };
+    answers['GET /job-2'] = { status: 404 };
+    await loadScheduled();
+    expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-1']);
+  });
+
+  it('stays quiet about messages that wait, cannot be checked or are muted', async () => {
+    useSettingsStore.setState({ notificationsEnabled: true, notifiedSendProblems: [] });
+    answers['GET /job-1'] = 'offline';
+    await loadScheduled();
+    answers['GET /job-1'] = { data: { id: 'job-1', state: 'queued' } };
+    await loadScheduled();
+    useSettingsStore.setState({ notificationsEnabled: false });
+    answers['GET /job-1'] = { data: { id: 'job-1', state: 'failed' } };
+    await loadScheduled();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    useSettingsStore.setState({ notificationsEnabled: true });
   });
 
   it('still lists the messages when the helper is unreachable', async () => {
