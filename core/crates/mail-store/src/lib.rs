@@ -5,6 +5,7 @@ mod emails;
 mod mailboxes;
 mod operations;
 mod reminders;
+mod scheduled_sends;
 mod threads;
 
 use std::path::Path;
@@ -41,6 +42,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0021_mailbox_in_unified.sql"),
     include_str!("migrations/0022_trusted_certificates.sql"),
     include_str!("migrations/0023_snooze.sql"),
+    include_str!("migrations/0024_scheduled_sends.sql"),
 ];
 
 pub struct Store {

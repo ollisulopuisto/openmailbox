@@ -6,6 +6,8 @@ import { queryClient, queryKeys } from '@/core/queryClient';
 import { lightTheme } from '@/theme';
 import { forwardedAttachments, pickAttachments } from '@/features/composer/attachments';
 import { readSharedContent } from '@/features/composer/shared';
+import { scheduleSend } from '@/features/sendLater/sendLater';
+import { useScheduleTarget } from '@/features/sendLater/scheduleTarget';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUndoStore } from '@/stores/undoStore';
 import i18n from '@/utils/i18n';
@@ -26,6 +28,7 @@ jest.mock('@/features/composer/attachments', () => ({
   pickAttachments: jest.fn(),
   forwardedAttachments: jest.fn(async () => []),
 }));
+jest.mock('@/features/sendLater/sendLater', () => ({ ...jest.requireActual('@/features/sendLater/sendLater'), scheduleSend: jest.fn() }));
 jest.mock('@/features/composer/shared', () => ({ readSharedContent: jest.fn() }));
 
 const { enriched } = jest.requireMock('react-native-enriched-html') as { enriched: Record<string, jest.Mock> };
@@ -709,6 +712,42 @@ describe('composer', () => {
       expect(draft.from).toEqual({ name: 'Support', email: 'info@example.com' });
       expect(draft.bodyText).toContain('-- \nSupport team');
       expect(draft.to.map((address: { email: string }) => address.email)).toEqual(['claire@atlas.example', 'carol@example.org']);
+    });
+  });
+
+  describe('send later', () => {
+    const openTimes = async () => {
+      useSettingsStore.setState({ sendLaterHelperUrl: 'https://helper.example.ts.net' });
+      renderWithProviders(<ComposeScreen />);
+      fireEvent.changeText(screen.getByLabelText('To'), 'bob@example.com');
+      await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Send Later' })));
+      expect(mockRouter.push).toHaveBeenCalledWith('/schedule');
+    };
+    const at = new Date(Date.now() + 3_600_000);
+
+    afterEach(() => useSettingsStore.setState({ sendLaterHelperUrl: null }));
+
+    it('is offered only with a helper', () => {
+      renderWithProviders(<ComposeScreen />);
+      expect(screen.queryByRole('button', { name: 'Send Later' })).toBeNull();
+    });
+
+    it('schedules at the picked time without sending now', async () => {
+      (scheduleSend as jest.Mock).mockResolvedValue('scheduled');
+      await openTimes();
+      await act(async () => useScheduleTarget.getState().onPick?.(at));
+      await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+      expect(scheduleSend).toHaveBeenCalledWith(expect.objectContaining({ to: [expect.objectContaining({ email: 'bob@example.com' })] }), expect.any(String), at);
+      expect(core.send).not.toHaveBeenCalled();
+    });
+
+    it('keeps the composer open when scheduling fails', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      (scheduleSend as jest.Mock).mockRejectedValue(new Error('no'));
+      await openTimes();
+      await act(async () => useScheduleTarget.getState().onPick?.(at));
+      await waitFor(() => expect(alert).toHaveBeenCalledWith('Could Not Schedule the Message', expect.any(String)));
+      expect(mockRouter.back).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,0 +1,153 @@
+import type { TFunction } from 'i18next';
+import type { Draft, ScheduledSend } from '@openmailbox/mail-core';
+
+import { mailCore } from '@/core/mailCore';
+import { queryClient, queryKeys } from '@/core/queryClient';
+
+import {
+  HelperError,
+  HelperInUse,
+  HelperTooOld,
+  helperCancel,
+  helperJob,
+  helperSchedule,
+  helperSenders,
+  savedConnection,
+  type HelperConnection,
+  type HelperJob,
+} from './helperClient';
+
+export type ScheduledState = 'scheduled' | 'uploading' | 'sending' | 'failed' | 'uncertain' | 'cancelled' | 'missing' | 'unchecked';
+
+export interface ScheduledItem {
+  send: ScheduledSend;
+  state: ScheduledState;
+}
+
+export class SenderNotOnHelper extends Error {
+  constructor(readonly address: string) {
+    super('sender not on helper');
+    this.name = 'SenderNotOnHelper';
+  }
+}
+
+export class DeliveryStarted extends Error {}
+
+export class TimePassed extends Error {}
+
+const STATES: Record<Exclude<HelperJob['state'], 'sent'>, ScheduledState> = {
+  queued: 'scheduled',
+  retry: 'scheduled',
+  sending: 'sending',
+  failed: 'failed',
+  outcome_unknown: 'uncertain',
+  cancelled: 'cancelled',
+};
+
+const uploading = new Set<string>();
+
+export function refreshScheduled(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.scheduledSends });
+}
+
+async function upload(connection: HelperConnection, send: ScheduledSend, helperAccountId?: string): Promise<void> {
+  if (uploading.has(send.id)) return;
+  uploading.add(send.id);
+  try {
+    const { from, recipients, messageBase64 } = await mailCore().scheduledSendPayload(send.id);
+    const accountId = helperAccountId ?? (await accountOnHelper(connection, from));
+    await helperSchedule(connection, send.id, {
+      accountId,
+      from,
+      to: recipients,
+      rfc822: messageBase64,
+      dueAt: new Date(send.dueAt).toISOString(),
+    });
+    await mailCore().confirmScheduledSend(send.id).catch(() => undefined);
+  } finally {
+    uploading.delete(send.id);
+  }
+}
+
+async function accountOnHelper(connection: HelperConnection, from: string): Promise<string> {
+  const senders = await helperSenders(connection);
+  const match = senders.find(({ addresses }) => addresses.some((address) => address.toLowerCase() === from.toLowerCase()));
+  if (!match) throw new SenderNotOnHelper(from);
+  return match.accountId;
+}
+
+export async function scheduleSend(draft: Draft, from: string, at: Date): Promise<'scheduled' | 'unconfirmed'> {
+  const connection = await savedConnection();
+  const helperAccountId = await accountOnHelper(connection, from);
+  const send = await mailCore().prepareScheduledSend(draft, at.getTime());
+  try {
+    await upload(connection, send, helperAccountId);
+  } catch (error) {
+    if (error instanceof HelperError && !error.refused) return 'unconfirmed';
+    await mailCore().discardScheduledSend(send.id);
+    throw error;
+  } finally {
+    refreshScheduled().catch(() => undefined);
+  }
+  return 'scheduled';
+}
+
+async function check(connection: HelperConnection, send: ScheduledSend): Promise<ScheduledItem | null> {
+  if (uploading.has(send.id)) return { send, state: 'uploading' };
+  const job = await helperJob(connection, send.id);
+  if (!job) return { send, state: 'missing' };
+  if (!send.confirmed) await mailCore().confirmScheduledSend(send.id);
+  if (job.state === 'sent') {
+    await mailCore().completeScheduledSend(send.id);
+    return null;
+  }
+  return { send: { ...send, confirmed: true }, state: STATES[job.state] ?? 'uncertain' };
+}
+
+export async function loadScheduled(): Promise<ScheduledItem[]> {
+  const sends = await mailCore().scheduledSends();
+  if (sends.length === 0) return [];
+  const connection = await savedConnection().catch(() => null);
+  const items = await Promise.all(
+    sends.map(async (send): Promise<ScheduledItem | null> => {
+      const unchecked: ScheduledItem = { send, state: 'unchecked' };
+      return connection ? check(connection, send).catch(() => unchecked) : unchecked;
+    }),
+  );
+  return items.filter((item): item is ScheduledItem => item !== null);
+}
+
+export async function retryScheduled(send: ScheduledSend): Promise<void> {
+  try {
+    if (send.dueAt <= Date.now()) throw new TimePassed();
+    await upload(await savedConnection(), send);
+  } finally {
+    await refreshScheduled();
+  }
+}
+
+export async function returnToDrafts({ send, state }: ScheduledItem): Promise<void> {
+  try {
+    if (state !== 'failed' && state !== 'cancelled' && state !== 'uncertain') {
+      await helperCancel(await savedConnection(), send.id).catch((error: unknown) => {
+        if (!(error instanceof HelperError)) throw error;
+        if (error.status === 409) throw new DeliveryStarted();
+        if (error.status !== 404) throw error;
+      });
+    }
+    await mailCore().restoreScheduledSend(send.id);
+  } finally {
+    await refreshScheduled();
+  }
+}
+
+export function describeSendLaterError(error: unknown, t: TFunction): string {
+  if (error instanceof SenderNotOnHelper) return t('sendLater.errorSender', { email: error.address });
+  if (error instanceof HelperInUse) return t('sendLater.disconnectBlocked');
+  if (error instanceof HelperTooOld) return t('sendLater.errorTooOld');
+  if (error instanceof TimePassed) return t('sendLater.errorTimePassed');
+  if (error instanceof DeliveryStarted) return t('sendLater.errorStarted');
+  if (!(error instanceof HelperError)) return String(error);
+  if (error.status === 401 || error.status === 403) return t('sendLater.errorToken');
+  return error.refused ? t('sendLater.errorRefused') : t('sendLater.errorUnreachable');
+}

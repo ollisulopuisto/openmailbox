@@ -1,6 +1,6 @@
 import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Accessibility, AtSign, Bell, BookOpen, Info, Palette, TriangleAlert } from 'lucide-react-native';
+import { Accessibility, AtSign, Bell, BookOpen, CalendarClock, Info, Palette, TriangleAlert } from 'lucide-react-native';
 
 import { useAccounts } from '@/core/hooks';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
@@ -33,6 +33,7 @@ export default function SettingsScreen() {
           onPress={() => router.push('/settings/notifications')}
         />
         <ListRow title={t('settings.reading')} leading={<BookOpen size={22} color={colors.primary} />} onPress={() => router.push('/settings/reading')} />
+        <ListRow title={t('sendLater.title')} leading={<CalendarClock size={22} color={colors.primary} />} onPress={() => router.push('/settings/helper')} />
       </FormSection>
 
       <FormSection title={t('settings.general')}>

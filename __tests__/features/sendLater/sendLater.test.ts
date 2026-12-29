@@ -1,0 +1,170 @@
+import type { Draft } from '@openmailbox/mail-core';
+
+import { mailCore } from '@/core/mailCore';
+import { connectHelper, disconnectHelper, HelperError, HelperInUse, HelperTooOld, normalizeHelperUrl } from '@/features/sendLater/helperClient';
+import {
+  DeliveryStarted,
+  loadScheduled,
+  retryScheduled,
+  returnToDrafts,
+  scheduleSend,
+  SenderNotOnHelper,
+  TimePassed,
+} from '@/features/sendLater/sendLater';
+import { useSettingsStore } from '@/stores/settingsStore';
+
+const core = mailCore() as unknown as Record<string, jest.Mock>;
+const fetchMock = jest.fn();
+const URL_BASE = 'https://helper.example.ts.net';
+const ROUTE_PATH = '/v1/scheduled-sends';
+const AT = new Date(Date.now() + 3_600_000);
+const SEND = { id: 'job-1', accountId: 'account-1', subject: 'Hello', recipients: [{ email: 'bob@example.com' }], dueAt: AT.getTime(), confirmed: false };
+const SENDERS = { items: [{ accountId: 'helper-1', addresses: ['alice@example.com'] }] };
+const DRAFT = { accountId: 'account-1' } as Draft;
+
+type Answer = { status?: number; data?: unknown } | 'offline';
+let answers: Record<string, Answer>;
+
+const calls = (key: string) => fetchMock.mock.calls.filter(([url, init]) => `${init.method ?? 'GET'} ${url.split(ROUTE_PATH)[1]}` === key);
+
+describe('send later', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    fetchMock.mockImplementation(async (url: string, init: { method?: string }) => {
+      const answer = answers[`${init.method ?? 'GET'} ${url.split(ROUTE_PATH)[1]}`] ?? { status: 404 };
+      if (answer === 'offline') throw new TypeError('Network request failed');
+      const status = answer.status ?? 200;
+      return { ok: status < 300, status, json: async () => ({ data: answer.data }) };
+    });
+    answers = { 'GET /senders': { data: SENDERS } };
+    core.prepareScheduledSend.mockResolvedValue(SEND);
+    core.scheduledSends.mockResolvedValue([SEND]);
+    core.scheduledSendPayload.mockResolvedValue({ from: 'alice@example.com', recipients: ['bob@example.com'], messageBase64: 'RnJvbTo=' });
+    await connectHelper({ url: URL_BASE, token: 'secret' });
+    fetchMock.mockClear();
+  });
+
+  afterAll(() => disconnectHelper());
+
+  it('accepts only https addresses', () => {
+    expect(normalizeHelperUrl(' Helper.example.ts.net/ ')).toBe(URL_BASE);
+    expect(normalizeHelperUrl(`${URL_BASE}:8029`)).toBe(`${URL_BASE}:8029`);
+    expect(normalizeHelperUrl(`${URL_BASE}:65535`)).toBe(`${URL_BASE}:65535`);
+    expect(normalizeHelperUrl(`${URL_BASE}:0`)).toBeNull();
+    expect(normalizeHelperUrl(`${URL_BASE}:65536`)).toBeNull();
+    expect(normalizeHelperUrl('http://helper.example.ts.net')).toBeNull();
+    expect(normalizeHelperUrl('https://user:pass@helper.example.ts.net')).toBeNull();
+    expect(normalizeHelperUrl('https://helper.example.ts.net/path')).toBeNull();
+  });
+
+  it('keeps the previous connection when a new one fails', async () => {
+    core.scheduledSends.mockResolvedValue([]);
+    answers['GET /senders'] = { status: 401 };
+    await expect(connectHelper({ url: 'https://other.example.com', token: 'wrong' })).rejects.toBeInstanceOf(HelperError);
+    expect(useSettingsStore.getState().sendLaterHelperUrl).toBe(URL_BASE);
+  });
+
+  it('does not switch helpers while messages wait on the current one', async () => {
+    await expect(connectHelper({ url: 'https://other.example.com', token: 'new' })).rejects.toBeInstanceOf(HelperInUse);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(connectHelper({ url: URL_BASE, token: 'renewed' })).resolves.toEqual(SENDERS.items);
+  });
+
+  it('says when the helper predates the sender list', async () => {
+    answers['GET /senders'] = { status: 404 };
+    await expect(connectHelper({ url: URL_BASE, token: 'secret' })).rejects.toBeInstanceOf(HelperTooOld);
+  });
+
+  it('never follows a redirect with the token', async () => {
+    answers['POST '] = { data: { id: 'job-1', state: 'queued' } };
+    await scheduleSend(DRAFT, 'alice@example.com', AT);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) expect(init.redirect).toBe('error');
+  });
+
+  it('schedules the prepared message under its own key and confirms it', async () => {
+    answers['POST '] = { data: { id: 'job-1', state: 'queued' } };
+
+    await expect(scheduleSend(DRAFT, 'Alice@example.com', AT)).resolves.toBe('scheduled');
+
+    const [[, init]] = calls('POST ');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer secret', 'Idempotency-Key': 'job-1' });
+    expect(JSON.parse(init.body)).toEqual({
+      accountId: 'helper-1',
+      from: 'alice@example.com',
+      to: ['bob@example.com'],
+      rfc822: 'RnJvbTo=',
+      dueAt: AT.toISOString(),
+    });
+    expect(core.confirmScheduledSend).toHaveBeenCalledWith('job-1');
+  });
+
+  it('prepares nothing when the helper is unreachable or lacks the sender', async () => {
+    await expect(scheduleSend(DRAFT, 'other@example.com', AT)).rejects.toBeInstanceOf(SenderNotOnHelper);
+    answers['GET /senders'] = 'offline';
+    await expect(scheduleSend(DRAFT, 'alice@example.com', AT)).rejects.toBeInstanceOf(HelperError);
+    expect(core.prepareScheduledSend).not.toHaveBeenCalled();
+  });
+
+  it('discards the message when the helper refuses it', async () => {
+    answers['POST '] = { status: 400 };
+    await expect(scheduleSend(DRAFT, 'alice@example.com', AT)).rejects.toBeInstanceOf(HelperError);
+    expect(core.discardScheduledSend).toHaveBeenCalledWith('job-1');
+  });
+
+  it.each<Answer>(['offline', { status: 500 }])('keeps an unanswered message as unconfirmed (%p)', async (answer) => {
+    answers['POST '] = answer;
+    await expect(scheduleSend(DRAFT, 'alice@example.com', AT)).resolves.toBe('unconfirmed');
+    expect(core.discardScheduledSend).not.toHaveBeenCalled();
+    expect(core.confirmScheduledSend).not.toHaveBeenCalled();
+  });
+
+  it('completes sent messages and confirms those that did arrive', async () => {
+    core.scheduledSends.mockResolvedValue([SEND, { ...SEND, id: 'job-2', confirmed: true }, { ...SEND, id: 'job-3' }]);
+    answers['GET /job-1'] = { data: { id: 'job-1', state: 'queued' } };
+    answers['GET /job-2'] = { data: { id: 'job-2', state: 'sent' } };
+
+    const items = await loadScheduled();
+
+    expect(items.map(({ send, state }) => [send.id, state])).toEqual([['job-1', 'scheduled'], ['job-3', 'missing']]);
+    expect(core.confirmScheduledSend.mock.calls).toEqual([['job-1']]);
+    expect(core.completeScheduledSend.mock.calls).toEqual([['job-2']]);
+  });
+
+  it('still lists the messages when the helper is unreachable', async () => {
+    answers['GET /job-1'] = 'offline';
+    expect(await loadScheduled()).toEqual([{ send: SEND, state: 'unchecked' }]);
+  });
+
+  it('keeps the message when a retry is refused', async () => {
+    answers['POST '] = { status: 409 };
+    await expect(retryScheduled(SEND)).rejects.toBeInstanceOf(HelperError);
+    expect(core.discardScheduledSend).not.toHaveBeenCalled();
+  });
+
+  it('never retries once the time has passed', async () => {
+    await expect(retryScheduled({ ...SEND, dueAt: Date.now() - 1 })).rejects.toBeInstanceOf(TimePassed);
+    expect(calls('POST ')).toHaveLength(0);
+  });
+
+  it('never uploads the same message twice at once', async () => {
+    answers['POST '] = { data: { id: 'job-1', state: 'queued' } };
+    await Promise.all([retryScheduled(SEND), retryScheduled(SEND)]);
+    expect(calls('POST ')).toHaveLength(1);
+  });
+
+  it('returns a cancelled message to Drafts', async () => {
+    answers['POST /job-1/cancel'] = { data: { id: 'job-1', state: 'cancelled' } };
+    await returnToDrafts({ send: SEND, state: 'scheduled' });
+    expect(core.restoreScheduledSend).toHaveBeenCalledWith('job-1');
+  });
+
+  it('does not restore a message whose delivery started or whose cancel went unanswered', async () => {
+    answers['POST /job-1/cancel'] = { status: 409 };
+    await expect(returnToDrafts({ send: SEND, state: 'scheduled' })).rejects.toBeInstanceOf(DeliveryStarted);
+    answers['POST /job-1/cancel'] = 'offline';
+    await expect(returnToDrafts({ send: SEND, state: 'unchecked' })).rejects.toBeInstanceOf(HelperError);
+    expect(core.restoreScheduledSend).not.toHaveBeenCalled();
+  });
+});

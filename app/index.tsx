@@ -5,15 +5,16 @@ import { Redirect, Stack, useRouter, useTheme } from 'expo-router';
 import type { SearchBarCommands } from 'react-native-screens';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Clock, Inbox, Settings, TriangleAlert } from 'lucide-react-native';
+import { CalendarClock, ChevronDown, ChevronRight, Clock, Inbox, Settings, TriangleAlert } from 'lucide-react-native';
 import { MailboxRole, type Account, type Mailbox } from '@openmailbox/mail-core';
 
 import { BottomBar } from '@/components/BottomBar';
 import { accountsQuery, useAccounts, useMailboxes, useOnlyInboxAccountId } from '@/core/hooks';
-import { SNOOZED_SCOPE, UNIFIED_SCOPE } from '@/core/queryClient';
+import { queryKeys, SNOOZED_SCOPE, UNIFIED_SCOPE } from '@/core/queryClient';
 import { accountName } from '@/features/accounts/accountName';
 import { AllInboxesMenu, AllInboxesSheet } from '@/features/mailboxes/components/AllInboxesMenu';
 import { canShowInAllInboxes, mailboxBadge, mailboxIcon, mailboxName, visibleFolders } from '@/features/mailboxes/mailboxPresentation';
+import { loadScheduled } from '@/features/sendLater/sendLater';
 import { SearchResults } from '@/features/search/SearchResults';
 import { useSyncLabel } from '@/features/sync/useSyncLabel';
 import { inboxUnreadCount } from '@/services/notifications';
@@ -163,6 +164,8 @@ export default function MailboxesScreen() {
   const syncLabel = useSyncLabel(accounts.map((account) => account.id));
   const [query, setQuery] = useState('');
   const [searchActive, setSearchActive] = useState(false);
+  const sendLaterEnabled = useSettingsStore((state) => state.sendLaterHelperUrl !== null);
+  const scheduledCount = useQuery({ queryKey: queryKeys.scheduledSends, queryFn: loadScheduled, enabled: sendLaterEnabled }).data?.length;
   const [menuMailbox, setMenuMailbox] = useState<Mailbox | null>(null);
   const searchBar = useRef<SearchBarCommands>(null);
   const applyQuery = useCallback((text: string) => {
@@ -234,6 +237,14 @@ export default function MailboxesScreen() {
             leading={<Clock size={22} color={colors.primary} />}
             onPress={() => router.push(`/mailbox/${SNOOZED_SCOPE}`)}
           />
+          {sendLaterEnabled ? (
+            <ListRow
+              title={t('sendLater.mailbox')}
+              detail={scheduledCount || undefined}
+              leading={<CalendarClock size={22} color={colors.primary} />}
+              onPress={() => router.push('/scheduled')}
+            />
+          ) : null}
         </FormSection>
         {accounts.map((account) => (
           <AccountSection

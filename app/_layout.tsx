@@ -63,6 +63,18 @@ function Navigator() {
         }}
       />
       <Stack.Screen
+        name="schedule"
+        options={{
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.6, 1],
+          sheetGrabberVisible: true,
+          headerShown: NATIVE_CHROME,
+          ...translucentHeader(colors.groupedBackground),
+          title: t('sendLater.title'),
+          contentStyle: { backgroundColor: colors.groupedBackground },
+        }}
+      />
+      <Stack.Screen
         name="filters"
         options={{
           presentation: 'formSheet',

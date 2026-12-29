@@ -13,7 +13,7 @@ pub(crate) struct Fixture {
 }
 
 impl Fixture {
-    fn new(roles: &[(&str, MailboxRole)]) -> Fixture {
+    pub(crate) fn new(roles: &[(&str, MailboxRole)]) -> Fixture {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let directory =
             std::env::temp_dir().join(format!("mail-sync-engine-{}", uuid::Uuid::new_v4()));
@@ -85,7 +85,7 @@ impl Fixture {
             .unwrap()
     }
 
-    fn threads(&self, mailbox_id: i64) -> Vec<i64> {
+    pub(crate) fn threads(&self, mailbox_id: i64) -> Vec<i64> {
         self.engine
             .store
             .list_threads(
@@ -693,7 +693,7 @@ const WITH_DRAFTS: &[(&str, MailboxRole)] = &[
     ("Trash", MailboxRole::Trash),
 ];
 
-fn queued_raw(fixture: &Fixture, kind: &str) -> String {
+pub(crate) fn queued_raw(fixture: &Fixture, kind: &str) -> String {
     let queued = fixture
         .engine
         .store

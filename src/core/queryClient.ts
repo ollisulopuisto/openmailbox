@@ -19,6 +19,7 @@ export const SNOOZED_SCOPE = 'snoozed';
 export const queryKeys = {
   accounts: ['accounts'] as const,
   mailboxes: ['mailboxes'] as const,
+  scheduledSends: ['scheduledSends'] as const,
   threads: (scope: string, { keepThreadIds: _kept, ...filter }: ThreadFilter, category?: Category) =>
     ['threads', scope, filter, category ?? null] as const,
   newestUnread: (scope: string, accountId: string | null = null) => ['newestUnread', scope, accountId] as const,
