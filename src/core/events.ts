@@ -1,11 +1,12 @@
 import { Alert } from 'react-native';
 import { CoreEvent, CoreEvent_Tags, SyncErrorKind, SyncStatus, type EventListener } from '@openmailbox/mail-core';
 
+import { surfaceReminders } from '@/features/reminders/reminders';
 import { notifyNewMail } from '@/services/notifications';
 import { useSyncStore } from '@/stores/syncStore';
 import i18n from '@/utils/i18n';
 
-import { queryClient, queryKeys, UNIFIED_SCOPE } from './queryClient';
+import { queryClient, queryKeys, SNOOZED_SCOPE, UNIFIED_SCOPE } from './queryClient';
 import { saveSecret } from './secrets';
 
 export function invalidateMailboxes(mailboxIds: Set<string>): void {
@@ -13,7 +14,7 @@ export function invalidateMailboxes(mailboxIds: Set<string>): void {
   queryClient.invalidateQueries({
     predicate: ({ queryKey }) =>
       (queryKey[0] === 'threads' || queryKey[0] === 'newestUnread') &&
-      (queryKey[1] === UNIFIED_SCOPE || mailboxIds.has(String(queryKey[1]))),
+      (queryKey[1] === UNIFIED_SCOPE || queryKey[1] === SNOOZED_SCOPE || mailboxIds.has(String(queryKey[1]))),
   });
   queryClient.invalidateQueries({ queryKey: ['thread'] });
   queryClient.invalidateQueries({ queryKey: ['search'] });
@@ -45,6 +46,7 @@ export class CoreEventListener implements EventListener {
         break;
       case CoreEvent_Tags.NewMail:
         notifyNewMail(event.inner.accountId).catch(() => undefined);
+        surfaceReminders().catch(() => undefined);
         break;
       case CoreEvent_Tags.OpFailed:
         Alert.alert(i18n.t('errors.operationFailed'), event.inner.message);

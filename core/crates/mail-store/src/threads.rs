@@ -20,17 +20,30 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
                SELECT em.mailbox_id FROM email_mailbox em JOIN email e ON e.id = em.email_id WHERE e.thread_id = ?1)",
         )
         .storage()?;
+    let mut end_answered_snoozes = transaction
+        .prepare_cached(
+            "DELETE FROM reminder WHERE snoozed = 1 AND surfaced_at IS NULL AND EXISTS (
+               SELECT 1 FROM email anchor
+               JOIN email_mailbox am ON am.email_id = anchor.id
+               JOIN mailbox m ON m.id = am.mailbox_id AND (m.role = 'inbox' OR m.in_unified = 1)
+               JOIN email_mailbox nm ON nm.mailbox_id = am.mailbox_id
+               JOIN email newer ON newer.id = nm.email_id AND newer.thread_id = anchor.thread_id
+               WHERE anchor.id = reminder.email_id AND anchor.thread_id = ?1
+                 AND (newer.received_at, newer.id) > (anchor.received_at, anchor.id))",
+        )
+        .storage()?;
     let mut upsert = transaction
         .prepare_cached(&format!(
             "INSERT INTO mailbox_thread (mailbox_id, thread_id, account_id, unified, latest_email_id,
                last_received_at, message_count, unread_count, is_flagged, has_attachment, category,
-               remind_at, reminded)
+               remind_at, reminded, snoozed)
              SELECT em.mailbox_id, e.thread_id, e.account_id, COALESCE(m.role = 'inbox' OR m.in_unified = 1, 0), e.id,
                max(MAX(e.received_at), COALESCE((SELECT MAX(r.remind_at) FROM {REMINDERS} AND r.surfaced_at IS NOT NULL), 0)),
                COUNT(*), SUM(1 - e.is_seen), SUM(e.is_flagged) > 0, SUM(e.has_attachment) > 0,
                {THREAD_CATEGORY},
                (SELECT MIN(r.remind_at) FROM {REMINDERS} AND r.surfaced_at IS NULL),
-               EXISTS (SELECT 1 FROM {REMINDERS} AND r.surfaced_at IS NOT NULL AND x.is_seen = 0)
+               EXISTS (SELECT 1 FROM {REMINDERS} AND r.surfaced_at IS NOT NULL AND x.is_seen = 0),
+               EXISTS (SELECT 1 FROM {REMINDERS} AND r.surfaced_at IS NULL AND r.snoozed = 1)
              FROM email e
              JOIN email_mailbox em ON em.email_id = e.id
              JOIN mailbox m ON m.id = em.mailbox_id
@@ -46,7 +59,8 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
                has_attachment = excluded.has_attachment,
                category = excluded.category,
                remind_at = excluded.remind_at,
-               reminded = excluded.reminded"
+               reminded = excluded.reminded,
+               snoozed = excluded.snoozed"
         ))
         .storage()?;
     let mut remove_empty = transaction
@@ -54,6 +68,7 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
         .storage()?;
     for thread_id in thread_ids {
         remove_stale.execute([thread_id]).storage()?;
+        end_answered_snoozes.execute([thread_id]).storage()?;
         upsert.execute([thread_id]).storage()?;
         remove_empty.execute([thread_id]).storage()?;
     }
@@ -160,7 +175,7 @@ impl Store {
     ) -> Result<ThreadPage> {
         let (cursor_received_at, cursor_row_id) = parse_cursor(cursor);
         let scope_value = match scope {
-            ThreadScope::Unified => 0,
+            ThreadScope::Unified | ThreadScope::Snoozed => 0,
             ThreadScope::Mailbox(mailbox_id) => mailbox_id,
         };
         let mut values: Vec<Box<dyn ToSql>> = vec![
@@ -172,10 +187,10 @@ impl Store {
         ];
         let row_filter = filter_sql(filter, "mt", &mut values);
         let scope_filter = match scope {
-            ThreadScope::Unified => format!(
-                "mt.unified = 1 AND NOT EXISTS (
+            ThreadScope::Unified | ThreadScope::Snoozed => format!(
+                "mt.unified = 1 AND mt.snoozed = {snoozed} AND NOT EXISTS (
                    SELECT 1 FROM mailbox_thread other INDEXED BY mailbox_thread_by_thread
-                   WHERE other.thread_id = mt.thread_id AND other.unified = 1
+                   WHERE other.thread_id = mt.thread_id AND other.unified = 1 AND other.snoozed = {snoozed}
                      AND {other_filter} AND (?5 IS NULL OR other.category = ?5)
                      AND (other.last_received_at,
                           (SELECT role FROM mailbox WHERE id = other.mailbox_id) IS 'inbox',
@@ -183,9 +198,12 @@ impl Store {
                        > (mt.last_received_at,
                           (SELECT role FROM mailbox WHERE id = mt.mailbox_id) IS 'inbox',
                           -mt.mailbox_id))",
+                snoozed = i64::from(matches!(scope, ThreadScope::Snoozed)),
                 other_filter = filter_sql(filter, "other", &mut values),
             ),
-            ThreadScope::Mailbox(_) => "mt.mailbox_id = ?1".to_owned(),
+            ThreadScope::Mailbox(_) => {
+                "mt.mailbox_id = ?1 AND NOT (mt.unified = 1 AND mt.snoozed = 1)".to_owned()
+            },
         };
         let connection = self.read();
         let mut statement = connection
@@ -193,7 +211,7 @@ impl Store {
                 "SELECT mt.rowid, mt.thread_id, mt.mailbox_id,
                    (SELECT COUNT(*) FROM email x WHERE x.thread_id = mt.thread_id AND {conversation}),
                    mt.unread_count, mt.is_flagged,
-                   mt.has_attachment, mt.last_received_at, mt.category, mt.remind_at, mt.reminded, {EMAIL_COLUMNS}
+                   mt.has_attachment, mt.last_received_at, mt.category, mt.remind_at, mt.reminded, mt.snoozed, {EMAIL_COLUMNS}
                  FROM mailbox_thread mt JOIN email e ON e.id = mt.latest_email_id
                  WHERE {scope_filter}
                    AND {row_filter}
@@ -210,7 +228,7 @@ impl Store {
                 let row_id: i64 = row.get(0)?;
                 let last_received_at: i64 = row.get(7)?;
                 last_position = Some((last_received_at, row_id));
-                let latest = email_from_row(row, 11)?;
+                let latest = email_from_row(row, 12)?;
                 Ok(ThreadSummary {
                     thread_id: row.get(1)?,
                     mailbox_id: row.get(2)?,
@@ -223,6 +241,7 @@ impl Store {
                     category: Category::from_code(row.get(8)?),
                     remind_at: row.get(9)?,
                     reminded: row.get(10)?,
+                    snoozed: row.get(11)?,
                     latest,
                 })
             })
