@@ -8,6 +8,8 @@ import {
   HelperError,
   HelperInUse,
   HelperTooOld,
+  PairingBusy,
+  PairingRefused,
   helperCancel,
   helperJob,
   helperSchedule,
@@ -144,6 +146,8 @@ export async function returnToDrafts({ send, state }: ScheduledItem): Promise<vo
 export function describeSendLaterError(error: unknown, t: TFunction): string {
   if (error instanceof SenderNotOnHelper) return t('sendLater.errorSender', { email: error.address });
   if (error instanceof HelperInUse) return t('sendLater.disconnectBlocked');
+  if (error instanceof PairingBusy) return t('sendLater.errorBusy');
+  if (error instanceof PairingRefused) return t('sendLater.errorCode');
   if (error instanceof HelperTooOld) return t('sendLater.errorTooOld');
   if (error instanceof TimePassed) return t('sendLater.errorTimePassed');
   if (error instanceof DeliveryStarted) return t('sendLater.errorStarted');

@@ -389,6 +389,13 @@
     "errorStarted": "Lo messatge es ja a se mandar.",
     "errorTooOld": "L’assistent es tròp ancian per aquesta aplicacion. Metètz-lo d’en primièr a jorn.",
     "errorTimePassed": "L’ora causida es passada. Desplaçatz lo messatge cap als borrolhons e tornatz lo programar.",
+    "pairTitle": "Se connectar a aqueste assistent ?",
+    "pairHint": "Aqueste assistent mandarà los messatges que programatz e los poirà legir. Contunhatz sonque se lo còdi ven de vòstre pròpri Postilaatikko.",
+    "pair": "Connectar",
+    "pairReplaceTitle": "Remplaçar l’assistent actual ?",
+    "pairReplaceHint": "{{next}} remplaçarà {{current}}.",
+    "errorCode": "Lo còdi a expirat o es ja estat utilizat. Creatz-ne un novèl dins Postilaatikko.",
+    "errorBusy": "Tròp d’ensages. Esperatz una minuta e tornatz ensajar.",
     "state": {
       "uploading": "Transmission a l’assistent.",
       "sending": "Es a se mandar.",

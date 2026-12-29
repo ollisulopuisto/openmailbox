@@ -389,6 +389,13 @@
     "errorStarted": "A mensagem já está a ser enviada.",
     "errorTooOld": "O assistente é demasiado antigo para esta app. Atualize-o primeiro.",
     "errorTimePassed": "A hora escolhida já passou. Mova a mensagem para os rascunhos e agende-a de novo.",
+    "pairTitle": "Ligar a este assistente?",
+    "pairHint": "Este assistente enviará as mensagens que agendar e poderá lê-las. Continue apenas se o código vier do seu próprio Postilaatikko.",
+    "pair": "Ligar",
+    "pairReplaceTitle": "Substituir o assistente atual?",
+    "pairReplaceHint": "{{next}} substituirá {{current}}.",
+    "errorCode": "O código expirou ou já foi usado. Crie um novo no Postilaatikko.",
+    "errorBusy": "Demasiadas tentativas. Espere um minuto e tente de novo.",
     "state": {
       "uploading": "A ser entregue ao assistente.",
       "sending": "A ser enviada agora.",

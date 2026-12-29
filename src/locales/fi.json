@@ -389,6 +389,13 @@
     "errorStarted": "Viestiä lähetetään jo.",
     "errorTooOld": "Apupalvelin on liian vanha tälle sovellukselle. Päivitä se ensin.",
     "errorTimePassed": "Valittu aika on jo mennyt. Siirrä viesti luonnoksiin ja ajasta se uudelleen.",
+    "pairTitle": "Yhdistetäänkö tähän apupalvelimeen?",
+    "pairHint": "Tämä apupalvelin lähettää ajastamasi viestit ja voi lukea ne. Jatka vain, jos koodi on peräisin omasta Postilaatikostasi.",
+    "pair": "Yhdistä",
+    "pairReplaceTitle": "Korvataanko nykyinen apupalvelin?",
+    "pairReplaceHint": "Uusi: {{next}}. Nykyinen: {{current}}.",
+    "errorCode": "Koodi on vanhentunut tai jo käytetty. Luo uusi koodi Postilaatikossa.",
+    "errorBusy": "Liian monta yritystä. Odota hetki ja yritä uudelleen.",
     "state": {
       "uploading": "Siirretään apupalvelimelle.",
       "sending": "Lähetetään parhaillaan.",

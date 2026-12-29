@@ -389,6 +389,13 @@
     "errorStarted": "The message is already being sent.",
     "errorTooOld": "The helper is too old for this app. Update it first.",
     "errorTimePassed": "The chosen time has passed. Move the message to Drafts and schedule it again.",
+    "pairTitle": "Connect to This Helper?",
+    "pairHint": "This helper will send the messages you schedule and can read them. Continue only if the code came from your own Postilaatikko.",
+    "pair": "Connect",
+    "pairReplaceTitle": "Replace the Current Helper?",
+    "pairReplaceHint": "{{current}} will be replaced by {{next}}.",
+    "errorCode": "The code has expired or was already used. Create a new one in Postilaatikko.",
+    "errorBusy": "Too many attempts. Wait a minute and try again.",
     "state": {
       "uploading": "Being handed to the helper.",
       "sending": "Being sent now.",
