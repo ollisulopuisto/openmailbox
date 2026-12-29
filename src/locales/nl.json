@@ -392,6 +392,8 @@
     "pairTitle": "Verbinden met deze helper?",
     "pairHint": "Deze helper verstuurt de berichten die je plant en kan ze lezen. Ga alleen door als de code uit je eigen Postilaatikko komt.",
     "pair": "Verbinden",
+    "pairReplaceTitle": "Huidige helper vervangen?",
+    "pairReplaceHint": "{{current}} wordt vervangen door {{next}}.",
     "errorCode": "De code is verlopen of al gebruikt. Maak een nieuwe in Postilaatikko.",
     "errorBusy": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
     "state": {

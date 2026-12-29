@@ -66,6 +66,19 @@ export default function HelperSettingsScreen() {
     setAddress(useSettingsStore.getState().sendLaterHelperUrl ?? '');
   };
 
+  const confirmPair = (url: string, code: string) => {
+    if (!savedUrl || savedUrl === url) {
+      void pair(url, code);
+      return;
+    }
+    const current = savedUrl.replace('https://', '');
+    const next = url.replace('https://', '');
+    Alert.alert(t('sendLater.pairReplaceTitle'), t('sendLater.pairReplaceHint', { current, next }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('sendLater.pair'), style: 'destructive', onPress: () => void pair(url, code) },
+    ]);
+  };
+
   const disconnect = async () => {
     if ((await mailCore().scheduledSends()).length > 0) {
       Alert.alert(t('sendLater.disconnectBlocked'));
@@ -100,7 +113,7 @@ export default function HelperSettingsScreen() {
             leading={<Link2 size={22} color={colors.primary} />}
             chevron={false}
             disabled={connecting}
-            onPress={() => void pair(linkedUrl, link.code ?? '')}
+            onPress={() => confirmPair(linkedUrl, link.code ?? '')}
           />
         </FormSection>
       ) : null}

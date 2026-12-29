@@ -392,6 +392,8 @@
     "pairTitle": "Mit diesem Helfer verbinden?",
     "pairHint": "Dieser Helfer sendet deine geplanten Nachrichten und kann sie lesen. Fahre nur fort, wenn der Code aus deinem eigenen Postilaatikko stammt.",
     "pair": "Verbinden",
+    "pairReplaceTitle": "Aktuellen Helfer ersetzen?",
+    "pairReplaceHint": "{{current}} wird durch {{next}} ersetzt.",
     "errorCode": "Der Code ist abgelaufen oder wurde schon verwendet. Erstelle in Postilaatikko einen neuen.",
     "errorBusy": "Zu viele Versuche. Warte eine Minute und versuche es erneut.",
     "state": {

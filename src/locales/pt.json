@@ -392,6 +392,8 @@
     "pairTitle": "Ligar a este assistente?",
     "pairHint": "Este assistente enviará as mensagens que agendar e poderá lê-las. Continue apenas se o código vier do seu próprio Postilaatikko.",
     "pair": "Ligar",
+    "pairReplaceTitle": "Substituir o assistente atual?",
+    "pairReplaceHint": "{{next}} substituirá {{current}}.",
     "errorCode": "O código expirou ou já foi usado. Crie um novo no Postilaatikko.",
     "errorBusy": "Demasiadas tentativas. Espere um minuto e tente de novo.",
     "state": {

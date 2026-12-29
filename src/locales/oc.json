@@ -392,6 +392,8 @@
     "pairTitle": "Se connectar a aqueste assistent ?",
     "pairHint": "Aqueste assistent mandarà los messatges que programatz e los poirà legir. Contunhatz sonque se lo còdi ven de vòstre pròpri Postilaatikko.",
     "pair": "Connectar",
+    "pairReplaceTitle": "Remplaçar l’assistent actual ?",
+    "pairReplaceHint": "{{next}} remplaçarà {{current}}.",
     "errorCode": "Lo còdi a expirat o es ja estat utilizat. Creatz-ne un novèl dins Postilaatikko.",
     "errorBusy": "Tròp d’ensages. Esperatz una minuta e tornatz ensajar.",
     "state": {

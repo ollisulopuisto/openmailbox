@@ -392,6 +392,8 @@
     "pairTitle": "Se connecter à cet assistant ?",
     "pairHint": "Cet assistant enverra les messages que vous programmez et pourra les lire. Continuez uniquement si le code vient de votre propre Postilaatikko.",
     "pair": "Connecter",
+    "pairReplaceTitle": "Remplacer l’assistant actuel ?",
+    "pairReplaceHint": "{{next}} remplacera {{current}}.",
     "errorCode": "Le code a expiré ou a déjà été utilisé. Créez-en un nouveau dans Postilaatikko.",
     "errorBusy": "Trop de tentatives. Attendez une minute et réessayez.",
     "state": {

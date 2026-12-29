@@ -392,6 +392,8 @@
     "pairTitle": "连接到此助手？",
     "pairHint": "此助手将发送你定时的邮件，并且可以读取它们。仅当代码来自你自己的 Postilaatikko 时才继续。",
     "pair": "连接",
+    "pairReplaceTitle": "替换当前助手？",
+    "pairReplaceHint": "{{next}} 将替换 {{current}}。",
     "errorCode": "代码已过期或已被使用。请在 Postilaatikko 中创建新代码。",
     "errorBusy": "尝试次数过多。请稍等一分钟后重试。",
     "state": {

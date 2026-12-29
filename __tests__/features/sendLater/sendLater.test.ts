@@ -81,6 +81,25 @@ describe('send later', () => {
     expect(check.headers.Authorization).toBe('Bearer phone-token');
   });
 
+  it('keeps the old connection when the paired helper cannot schedule mail', async () => {
+    core.scheduledSends.mockResolvedValue([]);
+    answers['POST /v1/pairing/phone'] = { data: { token: 'phone-token' } };
+    answers['GET /senders'] = { status: 404 };
+    await expect(pairHelper('https://other.example.com', 'one-time')).rejects.toBeInstanceOf(HelperTooOld);
+    expect(useSettingsStore.getState().sendLaterHelperUrl).toBe(URL_BASE);
+    await scheduleSend(DRAFT, 'alice@example.com', AT).catch(() => undefined);
+    expect(fetchMock.mock.lastCall?.[1].headers.Authorization).toBe('Bearer secret');
+  });
+
+  it('keeps the token of a spent code when the helper goes quiet after the exchange', async () => {
+    answers['POST /v1/pairing/phone'] = { data: { token: 'phone-token' } };
+    answers['GET /senders'] = 'offline';
+    await expect(pairHelper(URL_BASE, 'one-time')).rejects.toBeInstanceOf(HelperError);
+    answers['GET /senders'] = { data: SENDERS };
+    await scheduleSend(DRAFT, 'alice@example.com', AT).catch(() => undefined);
+    expect(fetchMock.mock.lastCall?.[1].headers.Authorization).toBe('Bearer phone-token');
+  });
+
   it('tells a busy helper from a spent pairing code', async () => {
     answers['POST /v1/pairing/phone'] = { status: 429 };
     await expect(pairHelper(URL_BASE, 'one-time')).rejects.toBeInstanceOf(PairingBusy);

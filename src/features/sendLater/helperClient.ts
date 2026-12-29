@@ -148,8 +148,12 @@ async function exchangeCode(url: string, code: string): Promise<string> {
 export async function pairHelper(url: string, code: string): Promise<HelperSender[]> {
   await requireFreeToConnect(url);
   const connection = { url, token: await exchangeCode(url, code) };
+  const senders = await helperSenders(connection).catch(async (error: unknown) => {
+    if (error instanceof HelperError && !error.refused) await saveConnection(connection);
+    throw error;
+  });
   await saveConnection(connection);
-  return helperSenders(connection);
+  return senders;
 }
 
 export async function disconnectHelper(): Promise<void> {
