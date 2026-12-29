@@ -50,7 +50,7 @@ export function useSelectionActions(
 
   const index = indexMailboxes(mailboxes);
   const contexts = threads.map((thread) => threadActionContext(thread, index));
-  const accountIds = new Set(threads.map((thread) => thread.accountId));
+  const sharedMailboxId = threads.every((thread) => thread.mailboxId === threads[0].mailboxId) ? threads[0]?.mailboxId : undefined;
   const empty = threads.length === 0;
   const finish = (work: Promise<unknown>) => {
     work.catch(() => undefined);
@@ -68,7 +68,7 @@ export function useSelectionActions(
 
   return {
     empty,
-    canMove: !empty && accountIds.size === 1,
+    canMove: !empty,
     canArchive: !empty && contexts.every((context) => availableThreadActions(context).includes('archive')),
     mark: (action) =>
       each((reference) =>
@@ -84,12 +84,12 @@ export function useSelectionActions(
     picker: (
       <MailboxPicker
         accountId={threads[0]?.accountId}
-        excludeMailboxId={threads[0]?.mailboxId}
+        excludeMailboxId={sharedMailboxId}
         visible={moving}
         onClose={() => setMoving(false)}
         onSelect={(mailbox) =>
           finish(
-            moveWithUndo(references, new Destination.Mailbox({ mailboxId: mailbox.id }), t('undo.moved', { mailbox: mailboxName(mailbox, t) })),
+            moveWithUndo(references.filter((reference) => reference.mailboxId !== mailbox.id), new Destination.Mailbox({ mailboxId: mailbox.id }), t('undo.moved', { mailbox: mailboxName(mailbox, t) })),
           )
         }
       />

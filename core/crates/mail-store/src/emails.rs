@@ -943,7 +943,7 @@ pub(crate) fn mailboxes_of(transaction: &Transaction, email_ids: &[i64]) -> Resu
         .storage()
 }
 
-fn remove_orphans(transaction: &Transaction, email_ids: &[i64]) -> Result<()> {
+pub(crate) fn remove_orphans(transaction: &Transaction, email_ids: &[i64]) -> Result<()> {
     let touched_threads = thread_ids_of(transaction, email_ids)?;
     let mut delete = transaction
         .prepare_cached("DELETE FROM email WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM email_mailbox WHERE email_id = ?1)")
@@ -1001,7 +1001,7 @@ pub(crate) fn refetch_undecoded(connection: &Connection) -> Result<()> {
     transaction.commit().storage()
 }
 
-fn adjust_counts(
+pub(crate) fn adjust_counts(
     transaction: &Transaction,
     mailbox_id: i64,
     total_delta: i64,

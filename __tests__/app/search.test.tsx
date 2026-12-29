@@ -80,7 +80,7 @@ describe('search screen', () => {
       fireEvent.press(screen.getByText('Re: Devis signé'));
       fireEvent.press(screen.getByText('Relance facture'));
       expect(screen.getByText('2 selected')).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Move…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Move…' })).toBeEnabled();
 
       await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Archive' })));
 

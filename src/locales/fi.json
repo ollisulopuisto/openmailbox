@@ -256,6 +256,7 @@
   "mailboxes": {
     "allInboxes": "Kaikki saapuneet",
     "loadingFolders": "Ladataan kansioita…",
+    "searchFolders": "Hae kansioita",
     "roles": {
       "all": "Kaikki viestit",
       "archive": "Arkisto",

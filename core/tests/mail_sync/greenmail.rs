@@ -2467,3 +2467,262 @@ async fn a_message_moved_into_a_folder_stays_there_when_older_than_the_folder_wi
         "the moved message left the folder it was moved to"
     );
 }
+
+async fn connection_of(email: &str) -> proto_imap::ImapConnection {
+    proto_imap::connect(
+        &endpoint(3993),
+        email,
+        &mail_model::Credential::Password("secret".into()),
+    )
+    .await
+    .unwrap()
+}
+
+fn config_of(email: &str) -> AccountConfig {
+    AccountConfig {
+        email: email.into(),
+        display_name: email.into(),
+        username: email.into(),
+        smtp_username: None,
+        imap: endpoint(3993),
+        smtp: endpoint(3465),
+    }
+}
+
+struct Copy {
+    raw: Vec<u8>,
+    received_at: Option<i64>,
+    flagged: bool,
+    seen: bool,
+}
+
+async fn copies_on_server(email: &str, mailbox: &str, message_id: &str) -> Vec<Copy> {
+    let mut connection = connection_of(email).await;
+    connection.select(mailbox).await.unwrap();
+    let mut copies = Vec::new();
+    for uid in connection.search_message_id(message_id).await.unwrap() {
+        let (raw, received_at) = connection.fetch_original(uid).await.unwrap();
+        let flags = connection
+            .fetch_flags(&uid.to_string(), None)
+            .await
+            .unwrap()[0]
+            .flags;
+        if !flags.deleted {
+            copies.push(Copy {
+                raw,
+                received_at,
+                flagged: flags.flagged,
+                seen: flags.seen,
+            });
+        }
+    }
+    connection.logout().await;
+    copies
+}
+
+struct TransferSetup {
+    engine: Arc<Engine>,
+    directory: std::path::PathBuf,
+    alice_id: String,
+    source_id: i64,
+    source_name: String,
+    target_id: i64,
+    target_name: String,
+    thread: ThreadSummary,
+    message_id: String,
+    raw: String,
+}
+
+async fn message_ready_to_transfer() -> TransferSetup {
+    ensure_mailboxes().await;
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let source_name = format!("From-{token}");
+    let target_name = format!("To-{token}");
+    let message_id = format!("transfer-{token}@example.com");
+    let subject = format!("Transfer {token}");
+    let raw = raw_message(&subject, &message_id);
+    let mut bob = connection_of("bob@example.com").await;
+    bob.create_mailbox(&source_name).await.unwrap();
+    bob.logout().await;
+    let mut alice = connection_of("alice@example.com").await;
+    alice.create_mailbox(&target_name).await.unwrap();
+    alice.logout().await;
+    append_received_in_2020(&source_name, &raw).await;
+
+    let directory =
+        std::env::temp_dir().join(format!("openmailbox-greenmail-{}", uuid::Uuid::new_v4()));
+    let engine = Engine::open(&directory, tokio::runtime::Handle::current()).unwrap();
+    engine.set_event_sink(Arc::new(|_| {}));
+    engine.on_foreground();
+    engine
+        .add_account(config_of("bob@example.com"), "secret".into(), None)
+        .await
+        .unwrap();
+    let alice_id = engine
+        .add_account(config_of("alice@example.com"), "secret".into(), None)
+        .await
+        .unwrap()
+        .id;
+    let named = |name: &str| {
+        engine
+            .list_mailboxes(None)
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.remote_name == name)
+            .map(|mailbox| mailbox.id)
+    };
+    let source_id = eventually(&engine, || named(&source_name)).await;
+    let target_id = eventually(&engine, || named(&target_name)).await;
+    engine.open_mailbox(source_id).unwrap();
+    let thread = eventually(&engine, || thread_in(&engine, source_id, &subject)).await;
+    engine
+        .set_thread_keywords(source_id, thread.thread_id, &[Keyword::Flagged], &[])
+        .unwrap();
+    TransferSetup {
+        engine,
+        directory,
+        alice_id,
+        source_id,
+        source_name,
+        target_id,
+        target_name,
+        thread,
+        message_id,
+        raw,
+    }
+}
+
+fn thread_in(engine: &Engine, mailbox_id: i64, subject: &str) -> Option<ThreadSummary> {
+    engine
+        .list_threads(
+            ThreadScope::Mailbox(mailbox_id),
+            &ThreadFilter::default(),
+            None,
+            None,
+            100,
+        )
+        .unwrap()
+        .threads
+        .into_iter()
+        .find(|thread| thread.latest.subject.as_deref() == Some(subject))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn moves_a_message_to_another_account() {
+    let setup = message_ready_to_transfer().await;
+    let subject = setup.thread.latest.subject.clone().unwrap();
+    setup
+        .engine
+        .move_thread(
+            setup.source_id,
+            setup.thread.thread_id,
+            Destination::Mailbox(setup.target_id),
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    let shown = eventually(&setup.engine, || {
+        thread_in(&setup.engine, setup.target_id, &subject)
+    })
+    .await;
+    assert!(shown.is_flagged);
+    assert_eq!(shown.account_id, setup.alice_id);
+    wait_on_server(&setup.source_name, &subject, false).await;
+    wait_on_server("Trash", &subject, true).await;
+    let copies = copies_on_server("alice@example.com", &setup.target_name, &setup.message_id).await;
+    assert_eq!(copies.len(), 1);
+    assert_eq!(String::from_utf8_lossy(&copies[0].raw), setup.raw);
+    assert_eq!(copies[0].received_at, Some(1_584_266_400_000));
+    assert!(copies[0].flagged && copies[0].seen);
+
+    for _ in 0..3 {
+        setup.engine.sync_now(None);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    assert!(
+        thread_in(&setup.engine, setup.target_id, &subject).is_some(),
+        "a message older than the sync window stays visible"
+    );
+    assert!(thread_in(&setup.engine, setup.source_id, &subject).is_none());
+    std::fs::remove_dir_all(&setup.directory).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_transfer_cut_off_after_the_copy_arrived_makes_no_second_copy() {
+    let setup = message_ready_to_transfer().await;
+    let subject = setup.thread.latest.subject.clone().unwrap();
+    setup
+        .engine
+        .move_thread(
+            setup.source_id,
+            setup.thread.thread_id,
+            Destination::Mailbox(setup.target_id),
+            Duration::from_secs(600),
+        )
+        .unwrap();
+    let mut alice = connection_of("alice@example.com").await;
+    alice
+        .append(&setup.target_name, setup.raw.as_bytes())
+        .await
+        .unwrap();
+    alice.logout().await;
+    let bob_id = setup.thread.account_id.clone();
+    let store = mail_store::Store::open(&setup.directory.join("mail.db")).unwrap();
+    let waiting = store.waiting_operations(&bob_id, "transfer").unwrap();
+    let interrupted = waiting[0]
+        .payload
+        .replace(r#"{"at":"waiting"}"#, r#"{"at":"copying","known_uids":[]}"#);
+    assert_ne!(interrupted, waiting[0].payload);
+    store
+        .postpone_operation(waiting[0].id, 1, 0, "cut off", Some(&interrupted))
+        .unwrap();
+    setup.engine.sync_now(None);
+
+    wait_on_server(&setup.source_name, &subject, false).await;
+    let copies = copies_on_server("alice@example.com", &setup.target_name, &setup.message_id).await;
+    assert_eq!(copies.len(), 1);
+    std::fs::remove_dir_all(&setup.directory).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires tools/mail-server/mail-server.sh and the test-ca feature"]
+async fn a_transfer_the_other_account_refuses_leaves_the_message_where_it_was() {
+    let setup = message_ready_to_transfer().await;
+    let subject = setup.thread.latest.subject.clone().unwrap();
+    let mut alice = connection_of("alice@example.com").await;
+    alice.delete_mailbox(&setup.target_name).await.unwrap();
+    alice.logout().await;
+    setup
+        .engine
+        .move_thread(
+            setup.source_id,
+            setup.thread.thread_id,
+            Destination::Mailbox(setup.target_id),
+            Duration::from_secs(600),
+        )
+        .unwrap();
+    assert!(thread_in(&setup.engine, setup.source_id, &subject).is_none());
+
+    let store = mail_store::Store::open(&setup.directory.join("mail.db")).unwrap();
+    let waiting = store
+        .waiting_operations(&setup.thread.account_id, "transfer")
+        .unwrap();
+    store
+        .postpone_operation(waiting[0].id, 4, 0, "refused", None)
+        .unwrap();
+    setup.engine.sync_now(None);
+
+    let started = Instant::now();
+    while thread_in(&setup.engine, setup.source_id, &subject).is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(120),
+            "the message did not come back"
+        );
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let kept = copies_on_server("bob@example.com", &setup.source_name, &setup.message_id).await;
+    assert_eq!(kept.len(), 1);
+    std::fs::remove_dir_all(&setup.directory).ok();
+}

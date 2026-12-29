@@ -409,7 +409,7 @@ async fn append_waits_past_untagged_responses_for_the_continuation() {
         .map_err(|(error, _)| error)
         .unwrap();
 
-    append_flagged(&mut session, "Sent", "\\Seen", b"hello")
+    append_flagged(&mut session, "Sent", "\\Seen", None, b"hello")
         .await
         .unwrap();
 
@@ -624,4 +624,20 @@ async fn a_stalled_certificate_capture_keeps_the_network_error() {
         panic!("{refused:?}");
     };
     assert!(message.starts_with("invalid peer certificate"), "{message}");
+}
+
+#[test]
+fn a_copied_message_keeps_its_flags_and_its_date() {
+    let flags = Flags {
+        flagged: true,
+        answered: true,
+        ..Flags::default()
+    };
+    assert_eq!(flag_list(flags), "\\Flagged \\Answered");
+    assert_eq!(flag_list(Flags::default()), "");
+    assert_eq!(
+        append_date(Some(1_584_266_400_000)),
+        "\"15-Mar-2020 10:00:00 +0000\" "
+    );
+    assert_eq!(append_date(None), "");
 }
