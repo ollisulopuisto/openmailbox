@@ -72,6 +72,7 @@ impl Store {
             let email_id = transaction
                 .query_row(
                     "SELECT e.id FROM email e JOIN email_mailbox em ON em.email_id = e.id
+                     JOIN mailbox m ON m.id = em.mailbox_id AND (m.role = 'inbox' OR m.in_unified = 1)
                      WHERE em.mailbox_id = ?1 AND e.thread_id = ?2
                      ORDER BY e.received_at DESC, e.id DESC LIMIT 1",
                     params![mailbox_id, thread_id],

@@ -53,6 +53,13 @@ describe('background check', () => {
     expect(Notifications.setBadgeCountAsync).toHaveBeenCalledWith(5);
   });
 
+  it('drops the notification of a snooze that a reply ended', async () => {
+    core.pendingReminders.mockResolvedValue([]);
+    (Notifications.getAllScheduledNotificationsAsync as jest.Mock).mockResolvedValueOnce([{ identifier: 'reminder-email-7' }]);
+    await runBackgroundCheck();
+    expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('reminder-email-7');
+  });
+
   it('reports a failed check instead of throwing', async () => {
     core.checkNewMail.mockRejectedValue(new Error('offline'));
     expect(await runBackgroundCheck()).toBe('failed');

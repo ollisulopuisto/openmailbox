@@ -58,7 +58,9 @@ export function normalizeHelperUrl(input: string): string | null {
   const text = input.trim();
   const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
   const match = /^https:\/\/([a-z0-9.-]+|\[[0-9a-f:]+\])(:\d{1,5})?\/?$/i.exec(address);
-  return match ? `https://${match[1].toLowerCase()}${match[2] ?? ''}` : null;
+  if (!match) return null;
+  const port = match[2] ? Number(match[2].slice(1)) : 443;
+  return port >= 1 && port <= 65535 ? `https://${match[1].toLowerCase()}${match[2] ?? ''}` : null;
 }
 
 export interface PairingLink {
@@ -92,6 +94,7 @@ async function request<Result>(
     const response = await fetch(`${url}/v1${path}`, {
       ...init,
       credentials: 'omit',
+      redirect: 'error',
       headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       signal: controller.signal,
     });
@@ -146,8 +149,12 @@ async function exchangeCode(url: string, code: string): Promise<string> {
 export async function pairHelper(url: string, code: string): Promise<HelperSender[]> {
   await requireFreeToConnect(url);
   const connection = { url, token: await exchangeCode(url, code) };
+  const senders = await helperSenders(connection).catch(async (error: unknown) => {
+    if (error instanceof HelperError && !error.refused) await saveConnection(connection);
+    throw error;
+  });
   await saveConnection(connection);
-  return helperSenders(connection);
+  return senders;
 }
 
 export async function disconnectHelper(): Promise<void> {
