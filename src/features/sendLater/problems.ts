@@ -28,6 +28,9 @@ export async function notifyProblems(items: ScheduledItem[]): Promise<void> {
         data,
       },
       trigger: Platform.OS === 'android' ? { channelId: NEW_MAIL_CHANNEL } : null,
+    }).catch(() => {
+      const announced = useSettingsStore.getState().notifiedSendProblems;
+      setNotifiedSendProblems(announced.filter((id) => id !== send.id));
     });
   }
 }

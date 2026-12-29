@@ -224,6 +224,19 @@ describe('send later', () => {
     expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-1']);
   });
 
+  it('tells again about a problem whose notification could not be shown', async () => {
+    useSettingsStore.setState({ notificationsEnabled: true, notifiedSendProblems: [] });
+    core.scheduledSends.mockResolvedValue([SEND, { ...SEND, id: 'job-2' }]);
+    answers['GET /job-1'] = { data: { id: 'job-1', state: 'failed' } };
+    answers['GET /job-2'] = { data: { id: 'job-2', state: 'failed' } };
+    (Notifications.scheduleNotificationAsync as jest.Mock).mockRejectedValueOnce(new Error('not now'));
+    await loadScheduled();
+    expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-2']);
+    await loadScheduled();
+    expect(useSettingsStore.getState().notifiedSendProblems).toEqual(['job-2', 'job-1']);
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(3);
+  });
+
   it('warns about a message the helper has lost, but not one still to be handed over', async () => {
     useSettingsStore.setState({ notificationsEnabled: true, notifiedSendProblems: [] });
     core.scheduledSends.mockResolvedValue([
