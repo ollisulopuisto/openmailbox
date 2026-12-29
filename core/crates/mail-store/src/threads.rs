@@ -20,6 +20,18 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
                SELECT em.mailbox_id FROM email_mailbox em JOIN email e ON e.id = em.email_id WHERE e.thread_id = ?1)",
         )
         .storage()?;
+    let mut end_answered_snoozes = transaction
+        .prepare_cached(
+            "DELETE FROM reminder WHERE snoozed = 1 AND surfaced_at IS NULL AND EXISTS (
+               SELECT 1 FROM email anchor
+               JOIN email_mailbox am ON am.email_id = anchor.id
+               JOIN mailbox m ON m.id = am.mailbox_id AND (m.role = 'inbox' OR m.in_unified = 1)
+               JOIN email_mailbox nm ON nm.mailbox_id = am.mailbox_id
+               JOIN email newer ON newer.id = nm.email_id AND newer.thread_id = anchor.thread_id
+               WHERE anchor.id = reminder.email_id AND anchor.thread_id = ?1
+                 AND (newer.received_at, newer.id) > (anchor.received_at, anchor.id))",
+        )
+        .storage()?;
     let mut upsert = transaction
         .prepare_cached(&format!(
             "INSERT INTO mailbox_thread (mailbox_id, thread_id, account_id, unified, latest_email_id,
@@ -31,9 +43,7 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
                {THREAD_CATEGORY},
                (SELECT MIN(r.remind_at) FROM {REMINDERS} AND r.surfaced_at IS NULL),
                EXISTS (SELECT 1 FROM {REMINDERS} AND r.surfaced_at IS NOT NULL AND x.is_seen = 0),
-               EXISTS (SELECT 1 FROM {REMINDERS} AND r.surfaced_at IS NULL AND r.snoozed = 1
-                 AND NOT EXISTS (SELECT 1 FROM email newer JOIN email_mailbox nm ON nm.email_id = newer.id
-                   WHERE newer.thread_id = ?1 AND nm.mailbox_id = em.mailbox_id AND newer.received_at > x.received_at))
+               EXISTS (SELECT 1 FROM {REMINDERS} AND r.surfaced_at IS NULL AND r.snoozed = 1)
              FROM email e
              JOIN email_mailbox em ON em.email_id = e.id
              JOIN mailbox m ON m.id = em.mailbox_id
@@ -58,6 +68,7 @@ pub(crate) fn refresh_threads(transaction: &Transaction, thread_ids: &HashSet<i6
         .storage()?;
     for thread_id in thread_ids {
         remove_stale.execute([thread_id]).storage()?;
+        end_answered_snoozes.execute([thread_id]).storage()?;
         upsert.execute([thread_id]).storage()?;
         remove_empty.execute([thread_id]).storage()?;
     }
