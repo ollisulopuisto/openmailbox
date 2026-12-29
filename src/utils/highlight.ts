@@ -2,6 +2,8 @@ function fold(character: string): string {
   return character.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
+export const foldText = (text: string): string => [...text].map(fold).join('');
+
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const WRITTEN_WITHOUT_SPACES =
   /[฀-໿က-႟ក-៿぀-ヿㇰ-ㇿ㐀-䶿一-鿿가-힯豈-﫿ｦ-ﾟ\u{20000}-\u{3134F}]/u;
@@ -12,10 +14,10 @@ function kind(character: string | undefined): 'none' | 'spaced' | 'unspaced' {
   return WORD_CHARACTER.test(character) ? 'spaced' : 'none';
 }
 
-function terms(query: string): string[] {
+export function terms(query: string): string[] {
   return query
     .split(/\s+/)
-    .map((term) => [...term].map(fold).join(''))
+    .map(foldText)
     .filter(Boolean);
 }
 

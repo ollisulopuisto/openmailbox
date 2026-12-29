@@ -266,6 +266,7 @@
   "mailboxes": {
     "allInboxes": "Все входящие",
     "loadingFolders": "Загрузка папок…",
+    "searchFolders": "Поиск папок",
     "roles": {
       "all": "Вся почта",
       "archive": "Архив",

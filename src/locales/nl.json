@@ -256,6 +256,7 @@
   "mailboxes": {
     "allInboxes": "Alle inkomende",
     "loadingFolders": "Mappen laden…",
+    "searchFolders": "Mappen zoeken",
     "roles": {
       "all": "Alle berichten",
       "archive": "Archief",

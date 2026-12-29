@@ -108,6 +108,32 @@ describe('selecting search results on iOS', () => {
     expect(mockSearchBarLife).toEqual({ mounts: 1, unmounts: 0 });
   });
 
+  it('moves results of several accounts to a folder of any account', async () => {
+    queryClient.setQueryData(queryKeys.accounts, [makeAccount(), makeAccount({ id: 'account-2', email: 'work@example.com' })]);
+    queryClient.setQueryData(queryKeys.mailboxes, [
+      makeMailbox({ role: MailboxRole.Inbox }),
+      makeMailbox({ id: 'work-inbox', accountId: 'account-2' }),
+      makeMailbox({ id: 'work-receipts', accountId: 'account-2', name: 'Kuitit', role: undefined }),
+    ]);
+    const filed = { email: makeEmail({ id: 'email-11', threadId: 'thread-11', subject: 'Reçu' }), mailboxId: 'work-receipts' };
+    core.search.mockResolvedValue([QUOTE, { ...REMINDER, mailboxId: 'work-inbox' }, filed]);
+    renderWithProviders(<MailboxScreen />);
+    await screen.findByText('Lancement du projet Atlas');
+    search('claire');
+    await screen.findByText('Relance facture');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Select' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Select All' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Move…' }));
+    fireEvent.changeText(screen.getByLabelText('Search folders'), 'kuit');
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Kuitit' })));
+
+    expect(core.moveEmails.mock.calls.map(([emailIds, fromMailboxId]) => [emailIds, fromMailboxId])).toEqual([
+      [['email-7'], 'mailbox-inbox'],
+      [['email-9'], 'work-inbox'],
+    ]);
+  });
+
   it('stays in the mailbox search results when done', async () => {
     renderWithProviders(<MailboxScreen />);
     await screen.findByText('Lancement du projet Atlas');

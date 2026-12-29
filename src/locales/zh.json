@@ -256,6 +256,7 @@
   "mailboxes": {
     "allInboxes": "全部收件箱",
     "loadingFolders": "正在加载文件夹…",
+    "searchFolders": "搜索文件夹",
     "roles": {
       "all": "全部邮件",
       "archive": "归档",

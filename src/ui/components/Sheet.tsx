@@ -19,6 +19,7 @@ interface SheetProps {
   visible: boolean;
   onClose: () => void;
   title?: string;
+  toolbar?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
 }
@@ -27,7 +28,7 @@ const OPEN_SPRING = { damping: 28, stiffness: 260, mass: 0.9 };
 
 const IOS = Platform.OS === 'ios';
 
-function Sheet({ visible, onClose, title, children, footer }: SheetProps) {
+function Sheet({ visible, onClose, title, toolbar, children, footer }: SheetProps) {
   const { colors, radius } = useTheme();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
@@ -73,6 +74,7 @@ function Sheet({ visible, onClose, title, children, footer }: SheetProps) {
             onLayout={handleLayout}
             style={[
               styles.sheet,
+              toolbar ? styles.tall : null,
               {
                 backgroundColor: colors.card,
                 borderTopLeftRadius: radius.lg,
@@ -97,8 +99,9 @@ function Sheet({ visible, onClose, title, children, footer }: SheetProps) {
                 </IconButton>
               }
             />
+            {toolbar ? <View style={styles.toolbar}>{toolbar}</View> : null}
             <ScrollView
-              style={styles.scroll}
+              style={[styles.scroll, toolbar ? styles.flex : null]}
               contentContainerStyle={[styles.content, { paddingBottom: footer ? 12 : 16 }]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -125,6 +128,8 @@ const styles = StyleSheet.create({
     maxHeight: '100%',
     paddingTop: 8,
   },
+  tall: { height: '100%' },
+  toolbar: { paddingHorizontal: 16, paddingBottom: 12 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingHorizontal: 16, gap: 12 },
   footer: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 12 },
