@@ -5,6 +5,7 @@ use mail_model::{
 };
 
 use super::*;
+use crate::operations::Operation;
 use crate::test_support::account;
 
 pub(crate) struct Fixture {
@@ -1743,4 +1744,277 @@ fn moving_a_conversation_from_all_inboxes_leaves_its_copies_in_other_folders() {
             .unwrap(),
         archived
     );
+}
+
+fn two_accounts() -> (Fixture, i64) {
+    let fixture = Fixture::new(&[
+        ("INBOX", MailboxRole::Inbox),
+        ("Archive", MailboxRole::Archive),
+    ]);
+    let store = &fixture.engine.store;
+    store.insert_account(&account("bob")).unwrap();
+    store
+        .replace_mailboxes(
+            "bob",
+            &[RemoteMailbox {
+                remote_name: "INBOX".into(),
+                name: "INBOX".into(),
+                depth: 0,
+                role: Some(MailboxRole::Inbox),
+                selectable: true,
+            }],
+        )
+        .unwrap();
+    let target = store
+        .mailbox_by_role("bob", MailboxRole::Inbox)
+        .unwrap()
+        .unwrap()
+        .id;
+    (fixture, target)
+}
+
+fn waiting_transfers(fixture: &Fixture) -> Vec<Operation> {
+    fixture
+        .engine
+        .store
+        .due_operations("alice", i64::MAX)
+        .unwrap()
+        .iter()
+        .map(|operation| serde_json::from_str(&operation.payload).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_move_to_another_account_waits_in_the_queue_and_can_be_undone() {
+    let (fixture, target) = two_accounts();
+    let inbox = fixture.id(MailboxRole::Inbox);
+    let (thread_id, email_ids) = fixture.deliver(inbox, 7);
+
+    let relocation = fixture
+        .engine
+        .move_thread(
+            inbox,
+            thread_id,
+            Destination::Mailbox(target),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+
+    assert_eq!(relocation.target_mailbox_id, Some(target));
+    assert!(fixture.threads(inbox).is_empty());
+    assert!(fixture.threads(target).is_empty());
+    assert!(
+        operations::held_uids(&fixture.engine.store, "alice", inbox)
+            .unwrap()
+            .contains(&7)
+    );
+    assert!(
+        fixture
+            .engine
+            .store
+            .due_operations("alice", now_millis() + 62_000)
+            .unwrap()
+            .is_empty()
+    );
+
+    fixture
+        .engine
+        .move_emails(
+            &relocation.email_ids,
+            target,
+            Destination::Mailbox(inbox),
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    assert_eq!(fixture.threads(inbox), vec![thread_id]);
+    assert_eq!(
+        fixture.engine.store.local_uids(inbox).unwrap(),
+        vec![7],
+        "the message keeps its place on the server"
+    );
+    assert!(waiting_transfers(&fixture).is_empty());
+    assert_eq!(relocation.email_ids, email_ids);
+}
+
+#[test]
+fn a_message_in_two_folders_is_copied_once_to_the_other_account() {
+    let (fixture, target) = two_accounts();
+    let (inbox, archive) = (
+        fixture.id(MailboxRole::Inbox),
+        fixture.id(MailboxRole::Archive),
+    );
+    let (_, email_ids) = fixture.deliver(inbox, 7);
+    fixture.deliver(archive, 7);
+
+    let moves = fixture
+        .engine
+        .move_messages(
+            &email_ids,
+            inbox,
+            Destination::Mailbox(target),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+
+    assert_eq!(moves.len(), 2);
+    let transfers = waiting_transfers(&fixture);
+    let [Operation::Transfer { messages, .. }] = transfers.as_slice() else {
+        panic!("one transfer, not {transfers:?}");
+    };
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].locations.len(), 2);
+
+    for (source, relocation) in moves {
+        fixture
+            .engine
+            .move_emails(
+                &relocation.email_ids,
+                target,
+                Destination::Mailbox(source),
+                Duration::ZERO,
+            )
+            .unwrap();
+    }
+    assert_eq!(fixture.threads(inbox).len(), 1);
+    assert_eq!(fixture.threads(archive).len(), 1);
+    assert!(waiting_transfers(&fixture).is_empty());
+}
+
+#[test]
+fn a_transfer_that_already_began_is_not_called_back() {
+    let (fixture, target) = two_accounts();
+    let inbox = fixture.id(MailboxRole::Inbox);
+    let (thread_id, email_ids) = fixture.deliver(inbox, 7);
+    fixture
+        .engine
+        .move_thread(
+            inbox,
+            thread_id,
+            Destination::Mailbox(target),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+    let store = &fixture.engine.store;
+    let waiting = store.due_operations("alice", i64::MAX).unwrap();
+    store.begin_operation(waiting[0].id).unwrap();
+
+    let undone = fixture.engine.move_emails(
+        &email_ids,
+        target,
+        Destination::Mailbox(inbox),
+        Duration::ZERO,
+    );
+
+    assert!(undone.is_err());
+    assert_eq!(waiting_transfers(&fixture).len(), 1);
+}
+
+#[test]
+fn a_folder_refresh_keeps_a_message_on_its_way_to_another_account() {
+    let (fixture, target) = two_accounts();
+    let inbox = fixture.id(MailboxRole::Inbox);
+    let (thread_id, email_ids) = fixture.deliver(inbox, 7);
+    fixture
+        .engine
+        .move_thread(
+            inbox,
+            thread_id,
+            Destination::Mailbox(target),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+    let folders: Vec<RemoteMailbox> = fixture
+        .engine
+        .list_mailboxes(Some("alice"))
+        .unwrap()
+        .into_iter()
+        .map(|mailbox| RemoteMailbox {
+            remote_name: mailbox.remote_name,
+            name: mailbox.name,
+            depth: mailbox.depth,
+            role: mailbox.role,
+            selectable: mailbox.selectable,
+        })
+        .collect();
+    fixture
+        .engine
+        .store
+        .replace_mailboxes("alice", &folders)
+        .unwrap();
+
+    fixture
+        .engine
+        .move_emails(
+            &email_ids,
+            target,
+            Destination::Mailbox(inbox),
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    assert_eq!(fixture.threads(inbox), vec![thread_id]);
+}
+
+fn folder(name: &str, role: Option<MailboxRole>) -> RemoteMailbox {
+    RemoteMailbox {
+        remote_name: name.into(),
+        name: name.into(),
+        depth: 0,
+        role,
+        selectable: true,
+    }
+}
+
+#[test]
+fn a_transfer_never_lands_in_a_folder_that_took_the_place_of_its_target() {
+    let (fixture, _) = two_accounts();
+    let kept = folder("INBOX", Some(MailboxRole::Inbox));
+    let store = &fixture.engine.store;
+    let named = |name: &str| {
+        store
+            .list_mailboxes(Some("bob"))
+            .unwrap()
+            .into_iter()
+            .find(|mailbox| mailbox.remote_name == name)
+            .unwrap()
+            .id
+    };
+    store
+        .replace_mailboxes("bob", &[kept.clone(), folder("Receipts", None)])
+        .unwrap();
+    let target = named("Receipts");
+    let inbox = fixture.id(MailboxRole::Inbox);
+    let (thread_id, _) = fixture.deliver(inbox, 7);
+    fixture
+        .engine
+        .move_thread(
+            inbox,
+            thread_id,
+            Destination::Mailbox(target),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+    let waiting = waiting_transfers(&fixture);
+    assert_eq!(
+        operations::transfer_target(store, &waiting[0]).unwrap().id,
+        target
+    );
+
+    store
+        .replace_mailboxes("bob", std::slice::from_ref(&kept))
+        .unwrap();
+    store
+        .replace_mailboxes("bob", &[kept, folder("Newsletters", None)])
+        .unwrap();
+    assert_eq!(
+        named("Newsletters"),
+        target,
+        "the store hands the id out again"
+    );
+
+    assert!(matches!(
+        operations::transfer_target(store, &waiting[0]),
+        Err(Error::InvalidInput(_))
+    ));
 }

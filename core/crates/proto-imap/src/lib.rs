@@ -741,6 +741,24 @@ impl ImapConnection {
             .ok_or(Error::NotFound)
     }
 
+    pub async fn fetch_original(&mut self, uid: u32) -> Result<(Vec<u8>, Option<i64>)> {
+        let fetches: Vec<Fetch> = timed(async {
+            self.session
+                .uid_fetch(uid.to_string(), "(UID INTERNALDATE BODY.PEEK[])")
+                .await?
+                .try_collect()
+                .await
+        })
+        .await?;
+        fetches
+            .iter()
+            .find_map(|fetch| {
+                let received_at = fetch.internal_date().map(|date| date.timestamp_millis());
+                fetch.body().map(|raw| (raw.to_vec(), received_at))
+            })
+            .ok_or(Error::NotFound)
+    }
+
     pub async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<()> {
         let command = format!(
             "{}FLAGS.SILENT ({})",
@@ -788,7 +806,7 @@ impl ImapConnection {
     pub async fn append(&mut self, remote_name: &str, raw: &[u8]) -> Result<()> {
         timed_within(
             transfer_timeout(raw.len()),
-            append_flagged(&mut self.session, remote_name, "\\Seen", raw),
+            append_flagged(&mut self.session, remote_name, "\\Seen", None, raw),
         )
         .await
     }
@@ -796,7 +814,27 @@ impl ImapConnection {
     pub async fn append_draft(&mut self, remote_name: &str, raw: &[u8]) -> Result<()> {
         timed_within(
             transfer_timeout(raw.len()),
-            append_flagged(&mut self.session, remote_name, "\\Seen \\Draft", raw),
+            append_flagged(&mut self.session, remote_name, "\\Seen \\Draft", None, raw),
+        )
+        .await
+    }
+
+    pub async fn append_copy(
+        &mut self,
+        remote_name: &str,
+        flags: Flags,
+        received_at: Option<i64>,
+        raw: &[u8],
+    ) -> Result<()> {
+        timed_within(
+            transfer_timeout(raw.len()),
+            append_flagged(
+                &mut self.session,
+                remote_name,
+                &flag_list(flags),
+                received_at,
+                raw,
+            ),
         )
         .await
     }
@@ -1120,10 +1158,31 @@ fn item_value(raw: &[u8], at: usize) -> Option<(Option<Vec<u8>>, usize)> {
     }
 }
 
+fn flag_list(flags: Flags) -> String {
+    [
+        (flags.seen, "\\Seen"),
+        (flags.flagged, "\\Flagged"),
+        (flags.answered, "\\Answered"),
+        (flags.draft, "\\Draft"),
+    ]
+    .into_iter()
+    .filter_map(|(set, name)| set.then_some(name))
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
+fn append_date(received_at: Option<i64>) -> String {
+    received_at
+        .and_then(chrono::DateTime::from_timestamp_millis)
+        .map(|date| format!("\"{}\" ", date.format("%d-%b-%Y %H:%M:%S +0000")))
+        .unwrap_or_default()
+}
+
 async fn append_flagged<T>(
     session: &mut async_imap::Session<T>,
     remote_name: &str,
     flags: &str,
+    received_at: Option<i64>,
     raw: &[u8],
 ) -> std::result::Result<(), async_imap::error::Error>
 where
@@ -1137,7 +1196,11 @@ where
         remote_name.replace('\\', "\\\\").replace('"', "\\\"")
     );
     let tag = session
-        .run_command(format!("APPEND {mailbox} ({flags}) {{{}}}", raw.len()))
+        .run_command(format!(
+            "APPEND {mailbox} ({flags}) {}{{{}}}",
+            append_date(received_at),
+            raw.len()
+        ))
         .await?;
     let mut literal_sent = false;
     loop {
