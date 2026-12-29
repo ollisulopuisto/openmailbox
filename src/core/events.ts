@@ -1,6 +1,7 @@
 import { Alert } from 'react-native';
 import { CoreEvent, CoreEvent_Tags, SyncErrorKind, SyncStatus, type EventListener } from '@openmailbox/mail-core';
 
+import { surfaceReminders } from '@/features/reminders/reminders';
 import { notifyNewMail } from '@/services/notifications';
 import { useSyncStore } from '@/stores/syncStore';
 import i18n from '@/utils/i18n';
@@ -45,6 +46,7 @@ export class CoreEventListener implements EventListener {
         break;
       case CoreEvent_Tags.NewMail:
         notifyNewMail(event.inner.accountId).catch(() => undefined);
+        surfaceReminders().catch(() => undefined);
         break;
       case CoreEvent_Tags.OpFailed:
         Alert.alert(i18n.t('errors.operationFailed'), event.inner.message);

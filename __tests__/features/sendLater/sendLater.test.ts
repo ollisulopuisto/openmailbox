@@ -50,6 +50,9 @@ describe('send later', () => {
   it('accepts only https addresses', () => {
     expect(normalizeHelperUrl(' Helper.example.ts.net/ ')).toBe(URL_BASE);
     expect(normalizeHelperUrl(`${URL_BASE}:8029`)).toBe(`${URL_BASE}:8029`);
+    expect(normalizeHelperUrl(`${URL_BASE}:65535`)).toBe(`${URL_BASE}:65535`);
+    expect(normalizeHelperUrl(`${URL_BASE}:0`)).toBeNull();
+    expect(normalizeHelperUrl(`${URL_BASE}:65536`)).toBeNull();
     expect(normalizeHelperUrl('http://helper.example.ts.net')).toBeNull();
     expect(normalizeHelperUrl('https://user:pass@helper.example.ts.net')).toBeNull();
     expect(normalizeHelperUrl('https://helper.example.ts.net/path')).toBeNull();
@@ -100,6 +103,13 @@ describe('send later', () => {
   it('says when the helper predates the sender list', async () => {
     answers['GET /senders'] = { status: 404 };
     await expect(connectHelper({ url: URL_BASE, token: 'secret' })).rejects.toBeInstanceOf(HelperTooOld);
+  });
+
+  it('never follows a redirect with the token', async () => {
+    answers['POST '] = { data: { id: 'job-1', state: 'queued' } };
+    await scheduleSend(DRAFT, 'alice@example.com', AT);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) expect(init.redirect).toBe('error');
   });
 
   it('schedules the prepared message under its own key and confirms it', async () => {

@@ -1,5 +1,5 @@
 use mail_model::{Error, Result, ScheduledSend, ScheduledSendContent};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row, params, types::Type};
 
 use crate::{StorageResult, Store, addresses_from_json, addresses_to_json};
 
@@ -90,7 +90,13 @@ impl Store {
                     Ok(ScheduledSendContent {
                         envelope_from: row.get(0)?,
                         envelope_recipients: serde_json::from_str(&row.get::<_, String>(1)?)
-                            .unwrap_or_default(),
+                            .map_err(|error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    1,
+                                    Type::Text,
+                                    Box::new(error),
+                                )
+                            })?,
                         raw: row.get(2)?,
                         draft_raw: row.get(3)?,
                         reply_email_id: row.get(4)?,
@@ -124,3 +130,7 @@ impl Store {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/mail_store/scheduled_sends.rs"]
+mod tests;

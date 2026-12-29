@@ -95,6 +95,23 @@ fn thread_with(store: &Store, subject: &str) -> ThreadSummary {
         .unwrap()
 }
 
+fn with_folder(store: &Store, name: &str, role: MailboxRole) -> i64 {
+    let folder = |remote_name: &str, role| RemoteMailbox {
+        remote_name: remote_name.into(),
+        name: remote_name.into(),
+        depth: 0,
+        role: Some(role),
+        selectable: true,
+    };
+    store
+        .replace_mailboxes(
+            "alice",
+            &[folder("INBOX", MailboxRole::Inbox), folder(name, role)],
+        )
+        .unwrap();
+    store.mailbox_by_role("alice", role).unwrap().unwrap().id
+}
+
 #[test]
 fn a_pending_reminder_is_shown_without_moving_the_thread() {
     let (store, _directory, inbox) = setup();
@@ -291,7 +308,7 @@ fn a_snoozed_thread_leaves_the_inbox_until_it_is_due() {
 }
 
 #[test]
-fn a_reply_brings_a_snoozed_thread_back_and_keeps_its_reminder() {
+fn a_reply_brings_a_snoozed_thread_back_and_ends_the_snooze() {
     let (store, _directory, inbox) = setup();
     let old = thread_with(&store, "Subject 2");
     store.snooze_thread(inbox, old.thread_id, 20_000).unwrap();
@@ -303,8 +320,81 @@ fn a_reply_brings_a_snoozed_thread_back_and_keeps_its_reminder() {
     assert_eq!(subjects(&store), ["Subject 5", "Subject 4", "Subject 3"]);
     let woken = thread_with(&store, "Subject 5");
     assert!(!woken.snoozed);
-    assert_eq!(woken.remind_at, Some(20_000));
+    assert_eq!(woken.remind_at, None);
     assert!(threads_in(&store, ThreadScope::Snoozed).is_empty());
+    assert!(store.pending_reminders().unwrap().is_empty());
+    assert_eq!(
+        store.surface_due_reminders(30_000).unwrap(),
+        (vec![], vec![])
+    );
+}
+
+#[test]
+fn a_reply_from_the_same_second_ends_the_snooze() {
+    let (store, _directory, inbox) = setup();
+    let old = thread_with(&store, "Subject 2");
+    store.snooze_thread(inbox, old.thread_id, 20_000).unwrap();
+
+    store
+        .insert_messages("alice", inbox, &[message(5, "reply@x", &["old@x"], 2_000)])
+        .unwrap();
+
+    assert!(store.pending_reminders().unwrap().is_empty());
+    assert!(threads_in(&store, ThreadScope::Snoozed).is_empty());
+}
+
+#[test]
+fn a_reply_keeps_a_plain_reminder() {
+    let (store, _directory, inbox) = setup();
+    let old = thread_with(&store, "Subject 2");
+    store.set_reminder(old.latest.id, 20_000).unwrap();
+
+    store
+        .insert_messages("alice", inbox, &[message(5, "reply@x", &["old@x"], 10_000)])
+        .unwrap();
+
+    assert_eq!(store.pending_reminders().unwrap(), vec![old.latest.id]);
+}
+
+#[test]
+fn an_own_reply_outside_the_inbox_keeps_the_snooze() {
+    let (store, _directory, inbox) = setup();
+    let sent = with_folder(&store, "Sent", MailboxRole::Sent);
+    let old = thread_with(&store, "Subject 2");
+    store.snooze_thread(inbox, old.thread_id, 20_000).unwrap();
+
+    store
+        .insert_messages("alice", sent, &[message(1, "mine@x", &["old@x"], 10_000)])
+        .unwrap();
+
+    assert_eq!(threads_in(&store, ThreadScope::Snoozed).len(), 1);
+}
+
+#[test]
+fn snoozing_from_a_folder_outside_all_inboxes_fails() {
+    let (store, _directory, _) = setup();
+    let archive = with_folder(&store, "Archive", MailboxRole::Archive);
+    store
+        .insert_messages("alice", archive, &[message(1, "filed@x", &[], 9_000)])
+        .unwrap();
+    let filed = store
+        .list_threads(
+            ThreadScope::Mailbox(archive),
+            &ThreadFilter::default(),
+            None,
+            None,
+            10,
+        )
+        .unwrap()
+        .threads
+        .remove(0);
+
+    assert!(
+        store
+            .snooze_thread(archive, filed.thread_id, 20_000)
+            .is_err()
+    );
+    assert!(store.pending_reminders().unwrap().is_empty());
 }
 
 #[test]
