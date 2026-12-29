@@ -1,11 +1,14 @@
-import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { Modal, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WebView, { type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { X, ZoomIn } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
+
+import { MAILTO } from '@/features/composer/prefill';
+import { IconButton } from '@/ui/components';
 
 import { confirmOpenLink } from '../openLink';
 import { documentFor, PAGE } from '../readerPage';
@@ -59,18 +62,7 @@ const DARKEN_SCRIPT = `
   }
 `;
 
-const zoomScript = (dark: boolean) => `
-(function () {
-  ${DARKEN_SCRIPT}
-  if (${dark}) darken();
-})();
-true;
-`;
-
-const fitAndMeasure = (availableWidth: number, dark: boolean, scaleViewport: boolean) => `
-(function () {
-  ${DARKEN_SCRIPT}
-  if (${dark}) darken();
+const REPORT_BROKEN_IMAGES = `
   function reportBrokenImage(image) {
     if (image.dataset.reported || !/^https?:/i.test(image.src)) return;
     image.dataset.reported = '1';
@@ -80,6 +72,22 @@ const fitAndMeasure = (availableWidth: number, dark: boolean, scaleViewport: boo
     if (image.complete && image.naturalWidth === 0) reportBrokenImage(image);
     else image.addEventListener('error', function () { reportBrokenImage(image); });
   });
+`;
+
+const zoomScript = (dark: boolean) => `
+(function () {
+  ${DARKEN_SCRIPT}
+  if (${dark}) darken();
+  ${REPORT_BROKEN_IMAGES}
+})();
+true;
+`;
+
+const fitAndMeasure = (availableWidth: number, dark: boolean, scaleViewport: boolean) => `
+(function () {
+  ${DARKEN_SCRIPT}
+  if (${dark}) darken();
+  ${REPORT_BROKEN_IMAGES}
   var viewport = document.querySelector('meta[name=viewport]');
   var layoutWidth = ${availableWidth};
   function fit() {
@@ -133,6 +141,22 @@ Array.prototype.forEach.call(document.images, function (image) {
 true;
 `;
 
+function ZoomFrame({ background, onClose, children }: { background: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const { top, bottom, left, right } = useSafeAreaInsets();
+  return (
+    <View style={[styles.modal, { backgroundColor: background, paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
+      <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+        <IconButton round glass size={44} accessibilityLabel={t('common.close')} onPress={onClose}>
+          <X size={22} color={colors.text} />
+        </IconButton>
+      </View>
+      {children}
+    </View>
+  );
+}
+
 interface HtmlBodyProps {
   html: string;
   allowRemoteContent: boolean;
@@ -141,6 +165,8 @@ interface HtmlBodyProps {
   translatedTexts?: string[] | null;
   restoreRequested?: boolean;
   onTextsCollected?: (texts: string[]) => void;
+  zoomed?: boolean;
+  onCloseZoom?: () => void;
 }
 
 function HtmlBodyImpl({
@@ -151,6 +177,8 @@ function HtmlBodyImpl({
   translatedTexts,
   restoreRequested,
   onTextsCollected,
+  zoomed = false,
+  onCloseZoom = () => undefined,
 }: HtmlBodyProps) {
   const { t } = useTranslation();
   const { colors, dark } = useTheme();
@@ -158,7 +186,6 @@ function HtmlBodyImpl({
   const page = useMemo(() => (background ? { ...base, background } : base), [base, background]);
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [width, setWidth] = useState(0);
-  const [zoomed, setZoomed] = useState(false);
   const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const zoomWebViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const source = useMemo(() => ({ html: documentFor(html, allowRemoteContent, page) }), [html, allowRemoteContent, page]);
@@ -179,20 +206,23 @@ function HtmlBodyImpl({
 
   useEffect(injectTranslationScript, [translationScript]);
 
+  const refetchBrokenImage = (message: string, view: RefObject<ComponentRef<typeof WebView> | null>): boolean => {
+    if (!message.startsWith(BROKEN_IMAGE_MESSAGE)) return false;
+    if (!allowRemoteContent) return true;
+    const url = message.slice(BROKEN_IMAGE_MESSAGE.length);
+    fetchImageAsDataUri(url).then((dataUri) => {
+      if (dataUri) view.current?.injectJavaScript(replaceImageSource(url, dataUri));
+    });
+    return true;
+  };
+
   const onMessage = (event: WebViewMessageEvent) => {
     const message = event.nativeEvent.data;
     if (message.startsWith(TRANSLATION_TEXTS_MESSAGE)) {
       onTextsCollected?.(parseCollectedTexts(message.slice(TRANSLATION_TEXTS_MESSAGE.length)));
       return;
     }
-    if (message.startsWith(BROKEN_IMAGE_MESSAGE)) {
-      if (!allowRemoteContent) return;
-      const url = message.slice(BROKEN_IMAGE_MESSAGE.length);
-      fetchImageAsDataUri(url).then((dataUri) => {
-        if (dataUri) webViewRef.current?.injectJavaScript(replaceImageSource(url, dataUri));
-      });
-      return;
-    }
+    if (refetchBrokenImage(message, webViewRef)) return;
     const measured = Number(message);
     if (Number.isFinite(measured) && measured > 0) setHeight(measured);
   };
@@ -204,70 +234,51 @@ function HtmlBodyImpl({
     return false;
   };
 
+  const onZoomedLoadRequest = (request: ShouldStartLoadRequest) => {
+    if (request.isTopFrame !== false && MAILTO.test(request.url)) onCloseZoom();
+    return onShouldStartLoadWithRequest(request);
+  };
+
   const onLayout = (event: LayoutChangeEvent) => setWidth(Math.round(event.nativeEvent.layout.width));
 
   return (
     <View style={[styles.container, { height, backgroundColor: page.background }]} onLayout={onLayout}>
       {width > 0 ? (
-        <>
-          <WebView
-            ref={webViewRef}
-            key={`${width}-${dark}`}
-            source={source}
-            originWhitelist={['*']}
-            injectedJavaScript={fitAndMeasure(width, dark, Platform.OS === 'ios')}
-            onMessage={onMessage}
-            onLoadEnd={injectTranslationScript}
-            onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
-            scrollEnabled={false}
-            nestedScrollEnabled={false}
-            allowFileAccess={false}
-            allowsLinkPreview={false}
-            javaScriptCanOpenWindowsAutomatically={false}
-            setSupportMultipleWindows={false}
-            cacheEnabled={false}
-            incognito
-            scalesPageToFit={false}
-            setBuiltInZoomControls={false}
-            style={[styles.webView, { backgroundColor: page.background }]}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('reader.zoom')}
-            onPress={() => setZoomed(true)}
-            style={({ pressed }) => [
-              styles.zoomButton,
-              {
-                backgroundColor: pressed ? colors.pressed : colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <ZoomIn size={18} color={colors.text} />
-          </Pressable>
-        </>
+        <WebView
+          ref={webViewRef}
+          key={`${width}-${dark}`}
+          source={source}
+          originWhitelist={['*']}
+          injectedJavaScript={fitAndMeasure(width, dark, Platform.OS === 'ios')}
+          onMessage={onMessage}
+          onLoadEnd={injectTranslationScript}
+          onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
+          scrollEnabled={false}
+          nestedScrollEnabled={false}
+          allowFileAccess={false}
+          allowsLinkPreview={false}
+          javaScriptCanOpenWindowsAutomatically={false}
+          setSupportMultipleWindows={false}
+          cacheEnabled={false}
+          incognito
+          scalesPageToFit={false}
+          setBuiltInZoomControls={false}
+          style={[styles.webView, { backgroundColor: page.background }]}
+        />
       ) : null}
       {zoomed ? (
-        <Modal visible animationType="fade" onRequestClose={() => setZoomed(false)}>
-          <SafeAreaView edges={['top', 'bottom']} style={[styles.modal, { backgroundColor: page.background }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('common.close')}
-                onPress={() => setZoomed(false)}
-                style={styles.closeButton}
-              >
-                <X size={22} color={colors.text} />
-              </Pressable>
-            </View>
+        <Modal visible animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={onCloseZoom}>
+          <ZoomFrame background={page.background} onClose={onCloseZoom}>
             <WebView
               ref={zoomWebViewRef}
               key={`zoom-${dark}`}
               source={zoomSource}
               originWhitelist={['*']}
               injectedJavaScript={zoomScript(dark)}
+              onMessage={(event) => refetchBrokenImage(event.nativeEvent.data, zoomWebViewRef)}
+              indicatorStyle={dark ? 'white' : 'black'}
               onLoadEnd={injectZoomTranslation}
-              onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
+              onShouldStartLoadWithRequest={onZoomedLoadRequest}
               scrollEnabled
               bounces
               showsHorizontalScrollIndicator
@@ -283,7 +294,7 @@ function HtmlBodyImpl({
               setDisplayZoomControls={false}
               style={[styles.webView, { backgroundColor: page.background }]}
             />
-          </SafeAreaView>
+          </ZoomFrame>
         </Modal>
       ) : null}
     </View>
@@ -295,28 +306,12 @@ export const HtmlBody = memo(HtmlBodyImpl);
 const styles = StyleSheet.create({
   container: { width: '100%', borderRadius: 10, overflow: 'hidden' },
   webView: { flex: 1 },
-  zoomButton: {
-    position: 'absolute',
-    right: 8,
-    bottom: 8,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   modal: { flex: 1 },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  closeButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
